@@ -1,12 +1,12 @@
+from django.conf import settings
 from django.db import models
-from django.contrib.auth.models import User
 from django.utils import timezone
 
 # Create your models here.
 
 INCIDENT_TYPES = [
     ('LIGHTING', 'Lighting Issue'),
-    ('HAZARD', 'Road/Obstuction Hazard'),
+    ('HAZARD', 'Road/Obstruction Hazard'),
     ('INCIDENT', 'Security Incident'),
     ('ACCIDENT', 'Traffic Accident'),
 ]
@@ -42,7 +42,12 @@ SIGNAL_TYPES = [
 
 
 class IncidentReport(models.Model):
-    user = models.ForeignKey(User, on_delete=models.CASCADE, null=True, blank=True)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+    )
     incident_type = models.CharField(max_length=20, choices=INCIDENT_TYPES)
     description = models.TextField(blank=True, null=True)
     image = models.ImageField(upload_to='incident_images/', null=True, blank=True)
@@ -53,6 +58,7 @@ class IncidentReport(models.Model):
         default='NOT_REQUESTED',
     )
     analysis_started_at = models.DateTimeField(null=True, blank=True)
+    analysis_attempts = models.PositiveSmallIntegerField(default=0)
     latitude = models.DecimalField(max_digits=12, decimal_places=9, db_index=True)
     longitude = models.DecimalField(max_digits=12, decimal_places=9, db_index=True)
     status = models.CharField(max_length=20, choices=REPORT_STATUS, default='PENDING', db_index=True)
@@ -61,6 +67,22 @@ class IncidentReport(models.Model):
     confidence_score = models.IntegerField(default=1)
     reported_at = models.DateTimeField(auto_now_add=True, db_index=True)
     occurred_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=['status', 'latitude', 'longitude'],
+                name='incident_status_lat_lng_idx',
+            ),
+            models.Index(
+                fields=['analysis_status', 'analysis_started_at'],
+                name='incident_analysis_lease_idx',
+            ),
+            models.Index(
+                fields=['image'],
+                name='incident_image_idx',
+            ),
+        ]
 
     def save(self, *args, **kwargs):
         update_fields = kwargs.get('update_fields')
@@ -102,6 +124,22 @@ class SafetySignal(models.Model):
     tags = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=['latitude', 'longitude'],
+                name='signal_lat_lng_idx',
+            ),
+            models.Index(
+                fields=['source', 'latitude', 'longitude'],
+                name='signal_source_lat_lng_idx',
+            ),
+            models.Index(
+                fields=['created_at'],
+                name='signal_created_at_idx',
+            ),
+        ]
 
 
 class IncidentImageDeletion(models.Model):
