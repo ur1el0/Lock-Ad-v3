@@ -47,6 +47,7 @@ if not SECRET_KEY or (
 
 OPENROUTESERVICE_API_KEY = os.getenv("OPENROUTESERVICE_API_KEY", "")
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash").strip() or "gemini-3.8-flash"
 
 
 def env_bool(name, default="False"):
@@ -239,6 +240,14 @@ else:
         }
     }
 
+_num_proxies_raw = os.getenv('DJANGO_NUM_PROXIES', '0').strip()
+try:
+    NUM_PROXIES = int(_num_proxies_raw) if _num_proxies_raw else 0
+except ValueError as error:
+    raise ImproperlyConfigured('DJANGO_NUM_PROXIES must be a non-negative integer.') from error
+if NUM_PROXIES < 0:
+    raise ImproperlyConfigured('DJANGO_NUM_PROXIES must be a non-negative integer.')
+
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
         'rest_framework.authentication.SessionAuthentication',
@@ -253,11 +262,15 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES': {
         'anon': '100/day',
         'user': '1000/day',
+        'auth_login': '10/min',
+        'auth_register': '10/hour',
+        'route_preview': '30/hour',
         # Keep provider-backed work under explicit request budgets.
         'incident_image_upload': '10/day',
         'gemini_advisory_anon': '20/hour',
         'gemini_advisory_user': '100/day',
     },
+    'NUM_PROXIES': NUM_PROXIES,
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 50,
 }
