@@ -6,11 +6,20 @@ from django.contrib.auth import (
 from django.middleware.csrf import get_token
 from django.views.decorators.csrf import csrf_protect
 from rest_framework import status
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.throttling import AnonRateThrottle
 
 from .serializers import LoginSerializer, RegisterSerializer, UserSerializer
+
+
+class LoginRateThrottle(AnonRateThrottle):
+    scope = 'auth_login'
+
+
+class RegisterRateThrottle(AnonRateThrottle):
+    scope = 'auth_register'
 
 
 @api_view(['GET'])
@@ -21,6 +30,7 @@ def get_csrf(request):
 
 @api_view(['POST'])
 @permission_classes([AllowAny])
+@throttle_classes([RegisterRateThrottle])
 @csrf_protect
 def register_view(request):
     serializer = RegisterSerializer(data=request.data)
@@ -34,6 +44,7 @@ def register_view(request):
 
 @api_view(['POST'])
 @permission_classes([AllowAny])
+@throttle_classes([LoginRateThrottle])
 @csrf_protect
 def login_view(request):
     serializer = LoginSerializer(data=request.data)

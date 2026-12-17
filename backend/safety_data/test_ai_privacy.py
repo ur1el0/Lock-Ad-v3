@@ -123,3 +123,56 @@ class AiPrivacyTests(TestCase):
         self.assertEqual(rates['incident_image_upload'], '10/day')
         self.assertEqual(rates['gemini_advisory_anon'], '20/hour')
         self.assertEqual(rates['gemini_advisory_user'], '100/day')
+        self.assertEqual(rates['auth_login'], '10/min')
+        self.assertEqual(rates['auth_register'], '10/hour')
+        self.assertEqual(rates['route_preview'], '30/hour')
+
+    def test_unauthenticated_advisory_request_is_rejected(self):
+        anonymous_client = APIClient()
+        response = anonymous_client.post(
+            reverse('generate_advisory'),
+            {
+                'distance': 1200,
+                'duration': 900,
+                'weather_code': 1,
+                'temperature': 30,
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_uploaded_incident_jpeg_strips_exif_metadata(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        exif = Image.Exif()
+        exif[271] = 'SecretCameraMake'  # EXIF Make tag
+        exif[272] = 'SecretPhoneModel'  # EXIF Model tag
+        raw_jpeg = BytesIO()
+        Image.new('RGB', (8, 8), color='blue').save(
+            raw_jpeg,
+            format='JPEG',
+            exif=exif,
+        )
+
+        upload = SimpleUploadedFile(
+            'photo.jpg', raw_jpeg.getvalue(), content_type='image/jpeg'
+        )
+        response = self.client.post(
+            reverse('incident-list'),
+            {
+                'incident_type': 'HAZARD',
+                'description': 'Fallen branch blocking sidewalk.',
+                'latitude': '14.599500000',
+                'longitude': '120.984200000',
+                'image': upload,
+            },
+            format='multipart',
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        report = IncidentReport.objects.get()
+        with report.image.open('rb') as stored_file:
+            with Image.open(stored_file) as stored_image:
+                stored_exif = stored_image.getexif()
+                self.assertEqual(len(stored_exif), 0)

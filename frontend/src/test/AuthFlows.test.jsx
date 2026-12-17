@@ -184,6 +184,9 @@ describe('authentication pages and route guards', () => {
     expect(
       await screen.findByRole('heading', { name: 'Welcome back' }),
     ).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Registration successful! Please log in.',
+    )
     expect(api.registrationPayload).toEqual({
       username: 'new-reporter',
       email: 'reporter@example.com',

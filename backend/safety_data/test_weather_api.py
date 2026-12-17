@@ -1,13 +1,17 @@
 from unittest.mock import Mock, patch
 
 import requests
+from django.core.cache import cache
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 
 class WeatherApiTests(APITestCase):
-    @patch('safety_data.views.requests.get')
+    def setUp(self):
+        cache.clear()
+
+    @patch('safety_data.weather_service.requests.get')
     def test_weather_response_uses_client_independent_field_names(self, get):
         provider_response = Mock()
         provider_response.json.return_value = {
@@ -31,7 +35,7 @@ class WeatherApiTests(APITestCase):
             'condition': 'Rain',
         })
 
-    @patch('safety_data.views.requests.get')
+    @patch('safety_data.weather_service.requests.get')
     def test_invalid_weather_payload_returns_bad_gateway(self, get):
         provider_response = Mock()
         provider_response.json.return_value = {'current_weather': None}
@@ -48,7 +52,7 @@ class WeatherApiTests(APITestCase):
             'Weather provider returned invalid data.',
         )
 
-    @patch('safety_data.views.requests.get', side_effect=requests.Timeout)
+    @patch('safety_data.weather_service.requests.get', side_effect=requests.Timeout)
     def test_weather_timeout_returns_bad_gateway(self, _get):
         response = self.client.get(
             reverse('get_weather'),
@@ -57,7 +61,7 @@ class WeatherApiTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_502_BAD_GATEWAY)
 
-    @patch('safety_data.views.requests.get')
+    @patch('safety_data.weather_service.requests.get')
     def test_weather_rejects_out_of_range_code(self, get):
         provider_response = Mock()
         provider_response.json.return_value = {
@@ -71,3 +75,22 @@ class WeatherApiTests(APITestCase):
         )
 
         self.assertEqual(response.status_code, status.HTTP_502_BAD_GATEWAY)
+
+    @patch('safety_data.weather_service.requests.get')
+    def test_weather_response_is_cached_for_rounded_coordinates(self, get):
+        provider_response = Mock()
+        provider_response.json.return_value = {
+            'current_weather': {
+                'temperature': 29.0,
+                'weathercode': 0,
+            },
+        }
+        get.return_value = provider_response
+
+        first = self.client.get(reverse('get_weather'), {'lat': '14.601', 'lng': '121.002'})
+        second = self.client.get(reverse('get_weather'), {'lat': '14.604', 'lng': '121.004'})
+
+        self.assertEqual(first.status_code, status.HTTP_200_OK)
+        self.assertEqual(second.status_code, status.HTTP_200_OK)
+        self.assertEqual(second.data, first.data)
+        self.assertEqual(get.call_count, 1)

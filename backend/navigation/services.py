@@ -14,6 +14,7 @@ from .scoring import (
 
 logger = logging.getLogger(__name__)
 INCIDENT_AVOIDANCE_BUFFER_DEGREES = 0.0001
+MAX_AVOIDANCE_INCIDENTS = 50
 
 
 class RoutingConfigurationError(Exception):
@@ -91,7 +92,7 @@ def _approved_incidents_near_route(geometry):
         latitude__lte=max_lat,
         longitude__gte=min_lng,
         longitude__lte=max_lng,
-    )
+    ).only('id', 'incident_type', 'latitude', 'longitude', 'reported_at').order_by('-reported_at')
     return [
         incident
         for incident in candidates
@@ -106,7 +107,7 @@ def _approved_incidents_near_route(geometry):
 
 def _avoidance_options(incidents):
     polygons = []
-    for incident in incidents:
+    for incident in incidents[:MAX_AVOIDANCE_INCIDENTS]:
         lat = float(incident.latitude)
         lng = float(incident.longitude)
         buffer = INCIDENT_AVOIDANCE_BUFFER_DEGREES
@@ -146,6 +147,7 @@ def get_route_preview(origin: dict, destination: dict, profile: str = "foot-walk
     route_feature = _request_route(url, headers, payload)
     initial_geometry = route_feature["geometry"]
     nearby_incidents = _approved_incidents_near_route(initial_geometry)
+    rerouted = False
     if nearby_incidents:
         reroute_payload = {
             **payload,
@@ -157,6 +159,7 @@ def get_route_preview(origin: dict, destination: dict, profile: str = "foot-walk
             reroute_payload,
             avoiding_reports=True,
         )
+        rerouted = True
 
     geometry = route_feature["geometry"]
     properties = route_feature.get("properties")
@@ -180,7 +183,10 @@ def get_route_preview(origin: dict, destination: dict, profile: str = "foot-walk
     except (KeyError, TypeError, ValueError, OverflowError):
         raise RoutingProviderError("Routing provider returned invalid route details.") from None
 
-    route_context = calculate_route_context(geometry)
+    route_context = calculate_route_context(
+        geometry,
+        preloaded_incidents=None if rerouted else nearby_incidents,
+    )
     return {
         "distance_meters": distance_meters,
         "duration_seconds": duration_seconds,

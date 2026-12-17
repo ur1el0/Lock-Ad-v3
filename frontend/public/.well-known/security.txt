@@ -1,0 +1,4 @@
+Contact: https://github.com/ur1el0/Lock-Ad-v3/security/advisories/new
+Policy: https://github.com/ur1el0/Lock-Ad-v3/blob/main/SECURITY.md
+Preferred-Languages: en
+Expires: 2027-12-17T00:00:00.000Z

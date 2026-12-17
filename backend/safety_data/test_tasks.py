@@ -195,3 +195,23 @@ class IncidentImageAnalysisTaskTests(TestCase):
         report.refresh_from_db()
         self.assertEqual(report.analysis_status, 'NOT_REQUESTED')
         self.assertIsNone(report.analysis_started_at)
+
+    def test_recovery_marks_failed_after_max_analysis_attempts(self):
+        report = IncidentReport.objects.create(
+            user=User.objects.create_user(username='poison-reporter'),
+            incident_type='HAZARD',
+            latitude='14.6',
+            longitude='121.0',
+            analysis_status='PROCESSING',
+            analysis_started_at=timezone.now() - timedelta(minutes=2),
+            analysis_attempts=3,
+        )
+
+        with patch('safety_data.tasks.analyze_incident_image_task.delay') as enqueue:
+            recover_stale_incident_image_analysis.run(report.pk)
+
+        enqueue.assert_not_called()
+        report.refresh_from_db()
+        self.assertEqual(report.analysis_status, 'FAILED')
+        self.assertEqual(report.ai_analysis, MANUAL_REVIEW_MESSAGE)
+        self.assertIsNone(report.analysis_started_at)

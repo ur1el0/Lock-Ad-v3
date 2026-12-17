@@ -1,6 +1,5 @@
 import logging
-import math
-import requests
+import warnings
 
 from django.conf import settings
 from django.db import transaction
@@ -9,9 +8,9 @@ from django.http import FileResponse, Http404
 from PIL import Image, UnidentifiedImageError
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
-from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
+from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
 
 from safety_data.ai_service import get_travel_advisory
@@ -23,13 +22,11 @@ from safety_data.serializers import (
     TravelAdvisoryRequestSerializer,
     WeatherRequestSerializer,
 )
-from safety_data.tasks import analyze_incident_image_task
+from safety_data.tasks import MANUAL_REVIEW_MESSAGE, analyze_incident_image_task
+from safety_data.weather_service import WeatherProviderError, fetch_current_weather
 
 
 logger = logging.getLogger(__name__)
-MANUAL_REVIEW_MESSAGE = (
-    'Automated vision analysis unavailable. Manual review required.'
-)
 
 
 def filter_by_bounding_box(queryset, query_params):
@@ -80,10 +77,6 @@ class IncidentImageUploadThrottle(UserRateThrottle):
         return super().allow_request(request, view)
 
 
-class GeminiAdvisoryAnonThrottle(AnonRateThrottle):
-    scope = 'gemini_advisory_anon'
-
-
 class GeminiAdvisoryUserThrottle(UserRateThrottle):
     scope = 'gemini_advisory_user'
 
@@ -103,13 +96,16 @@ class IncidentImageView(APIView):
         stored_image = None
         try:
             stored_image = report.image.open('rb')
-            with Image.open(stored_image) as image:
-                content_type = Image.MIME.get(image.format)
+            with warnings.catch_warnings():
+                warnings.simplefilter('error', Image.DecompressionBombWarning)
+                with Image.open(stored_image) as image:
+                    content_type = Image.MIME.get(image.format)
             if content_type not in {'image/jpeg', 'image/png', 'image/webp'}:
                 raise ValueError('Unsupported stored image format.')
             stored_image.seek(0)
         except (
             Image.DecompressionBombError,
+            Image.DecompressionBombWarning,
             OSError,
             SyntaxError,
             UnidentifiedImageError,
@@ -181,24 +177,6 @@ class IncidentReportViewSet(viewsets.ModelViewSet):
             )
             report.refresh_from_db(fields=['analysis_status', 'ai_analysis'])
 
-def weather_condition_from_code(weather_code):
-    if weather_code == 0:
-        return 'Clear sky'
-    if 1 <= weather_code <= 3:
-        return 'Cloudy'
-    if weather_code in (45, 48):
-        return 'Fog'
-    if 51 <= weather_code <= 67:
-        return 'Rain'
-    if 71 <= weather_code <= 77 or weather_code in (85, 86):
-        return 'Snow'
-    if 80 <= weather_code <= 82:
-        return 'Rain showers'
-    if 95 <= weather_code <= 99:
-        return 'Thunderstorm'
-    return 'Unknown'
-
-
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def get_weather(request):
@@ -207,67 +185,19 @@ def get_weather(request):
     latitude = serializer.validated_data['lat']
     longitude = serializer.validated_data['lng']
 
-    # Call the Open-Meteo API
-    url = 'https://api.open-meteo.com/v1/forecast'
-
-    try: 
-        response = requests.get(
-            url,
-            params={
-                'latitude': latitude,
-                'longitude': longitude,
-                'current_weather': 'true',
-            },
-            timeout=5,
-        )
-        response.raise_for_status()
-        data = response.json()
-        if not isinstance(data, dict):
-            return Response(
-                {'error': 'Weather provider returned invalid data.'},
-                status=status.HTTP_502_BAD_GATEWAY,
-            )
-        current_weather = data.get('current_weather')
-        if not isinstance(current_weather, dict):
-            return Response(
-                {'error': 'Weather provider returned invalid data.'},
-                status=status.HTTP_502_BAD_GATEWAY,
-            )
-
-        raw_temperature = current_weather.get('temperature')
-        weather_code = current_weather.get('weathercode')
-        try:
-            temperature = float(raw_temperature)
-        except (TypeError, ValueError):
-            return Response(
-                {'error': 'Weather provider returned invalid data.'},
-                status=status.HTTP_502_BAD_GATEWAY,
-            )
-        if (
-            not math.isfinite(temperature)
-            or isinstance(weather_code, bool)
-            or not isinstance(weather_code, int)
-            or not 0 <= weather_code <= 99
-        ):
-            return Response(
-                {'error': 'Weather provider returned invalid data.'},
-                status=status.HTTP_502_BAD_GATEWAY,
-            )
-
-        return Response({
-            'temperature': temperature,
-            'weather_code': weather_code,
-            'condition': weather_condition_from_code(weather_code),
-        })
-    except (requests.RequestException, ValueError):
+    try:
+        weather_payload = fetch_current_weather(latitude, longitude)
+    except WeatherProviderError as error:
         return Response(
-            {'error': 'Failed to fetch weather data.'},
+            {'error': str(error)},
             status=status.HTTP_502_BAD_GATEWAY,
         )
 
+    return Response(weather_payload)
+
 @api_view(['POST'])
-@permission_classes([AllowAny])
-@throttle_classes([GeminiAdvisoryAnonThrottle, GeminiAdvisoryUserThrottle])
+@permission_classes([IsAuthenticated])
+@throttle_classes([GeminiAdvisoryUserThrottle])
 def generate_advisory(request):
     serializer = TravelAdvisoryRequestSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)

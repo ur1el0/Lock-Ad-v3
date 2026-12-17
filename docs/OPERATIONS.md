@@ -44,10 +44,11 @@ scheduled retries before their execution time.
   contain `$` so Compose and the service env-file parser preserve them literally.
 - Copy `backend/.env.example` to `backend/.env` if the environment file does not exist.
   Set `PUBLIC_DOMAIN` to the public DNS name, `DJANGO_SECURE_COOKIES=True`,
-  and `DJANGO_TRUST_X_FORWARDED_PROTO=True`. The Compose defaults add that
-  domain to Django's allowed hosts, CSRF trusted origins, and CORS origins.
-  Set a unique Django secret, database credentials, and provider API keys in
-  the deployment environment as well.
+  and `DJANGO_TRUST_X_FORWARDED_PROTO=True` (Docker Compose defaults both to `True`
+  when unset). The Compose defaults add that domain to Django's allowed hosts,
+  CSRF trusted origins, and CORS origins. Set a unique Django secret, database
+  credentials, `REDIS_PASSWORD`, and provider API keys in the deployment
+  environment as well.
 - Point the domain's DNS records at this host and allow inbound TCP ports 80 and
   443. Start the production profile with
   `docker compose --env-file backend/.env --profile production up -d --build`. Caddy redirects HTTP to

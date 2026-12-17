@@ -2,11 +2,45 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>frontend</title>
+    <title>Lock-Ad — Cautious Navigation &amp; Local Safety Context</title>
+    <meta
+      name="description"
+      content="Lock-Ad combines walking route previews with local safety context including lighting, public infrastructure, weather, and moderated community incident reports."
+    />
+    <meta name="theme-color" content="#0f172a" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Lock-Ad" />
+    <meta property="og:title" content="Lock-Ad — Cautious Navigation &amp; Local Safety Context" />
+    <meta
+      property="og:description"
+      content="Preview walking routes with local lighting, public infrastructure, weather, and moderated community incident context."
+    />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Lock-Ad — Cautious Navigation &amp; Local Safety Context" />
+    <meta
+      name="twitter:description"
+      content="Preview walking routes with local lighting, public infrastructure, weather, and moderated community incident context."
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Lock-Ad",
+        "applicationCategory": "NavigationApplication",
+        "operatingSystem": "Web",
+        "description": "Cautious navigation platform combining route previews with local lighting, public infrastructure, weather, and moderated community incident reports."
+      }
+    </script>
   </head>
   <body>
+    <noscript>
+      <div style="padding: 2rem; font-family: system-ui, sans-serif; max-width: 36rem; margin: 2rem auto;">
+        <h1>Lock-Ad</h1>
+        <p>JavaScript is required to load the Lock-Ad map and route planner.</p>
+      </div>
+    </noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

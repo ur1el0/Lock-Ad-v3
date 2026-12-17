@@ -17,7 +17,6 @@ const HTTP_ERROR_MESSAGES = {
 const VALIDATION_MESSAGES = {
     'An account with this username already exists.': 'That username is already taken. Choose a different username.',
     'Passwords do not match.': 'Passwords don’t match. Enter the same password in both fields.',
-    'Username and password are required.': 'Enter your username and password, then try again.',
     'Image must be 5 MB or smaller.': 'Choose an image no larger than 5 MB.',
     'Image dimensions are too large to process.': 'Choose an image with smaller dimensions.',
     'Upload a valid image file.': 'This file isn’t a valid image. Choose a JPEG, PNG, or WebP image.',
@@ -124,6 +123,17 @@ export async function client(path, options = {}) {
     return data
 }
 
+export async function csrfClient(path, options = {}) {
+    const csrfData = await client('/api/auth/csrf/');
+    return client(path, {
+        ...options,
+        headers: {
+            ...(options.headers || {}),
+            'X-CSRFToken': csrfData.csrfToken,
+        },
+    });
+}
+
 function normalizeApiPath(path) {
     let url;
     try {
@@ -139,12 +149,15 @@ function normalizeApiPath(path) {
     return url.pathname + url.search;
 }
 
-export async function getAllPages(firstPath) {
+export async function getAllPages(firstPath, { maxPages = 50 } = {}) {
     const results = [];
     const visitedPaths = new Set();
     let nextPath = firstPath;
 
     while (nextPath !== null && nextPath !== undefined) {
+        if (visitedPaths.size >= maxPages) {
+            break;
+        }
         if (typeof nextPath !== 'string' || !nextPath) {
             throw new Error('The API returned an invalid pagination link.');
         }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
     getCurrentUser,
     loginUser,
@@ -11,13 +11,19 @@ import { AuthContext } from './AuthContext'
 
 export function AuthProvider({ children }) {
     const [user, setUser] = useState(null)
-    const [ isLoading, setIsLoading ] = useState(true)
+    const [isLoading, setIsLoading] = useState(true)
+    const authEpochRef = useRef(0)
 
     useEffect(() => {
+        let active = true
+        const requestEpoch = ++authEpochRef.current
+
         async function loadCurrentUser() {
             try {
-                const currentUser = await getCurrentUser() 
-                setUser(currentUser)
+                const currentUser = await getCurrentUser()
+                if (active && authEpochRef.current === requestEpoch) {
+                    setUser(currentUser)
+                }
             } catch (error) {
                 const isUnauthenticated =
                     error instanceof APIError &&
@@ -26,27 +32,43 @@ export function AuthProvider({ children }) {
                 if (!isUnauthenticated) {
                     console.error('Could not check the current session.', error)
                 }
-                setUser(null)
+                if (active && authEpochRef.current === requestEpoch) {
+                    setUser(null)
+                }
             } finally {
-                setIsLoading(false)
+                if (active && authEpochRef.current === requestEpoch) {
+                    setIsLoading(false)
+                }
             }
         }
         loadCurrentUser()
+
+        return () => {
+            active = false
+        }
     }, [])
 
     async function login(credentials) {
+        const requestEpoch = ++authEpochRef.current
         const authenticatedUser = await loginUser(credentials)
-        setUser(authenticatedUser)
-        return authenticatedUser    
+        if (authEpochRef.current === requestEpoch) {
+            setUser(authenticatedUser)
+            setIsLoading(false)
+        }
+        return authenticatedUser
     }
 
     async function register(userData) {
         return registerUser(userData)
     }
-    
+
     async function logout() {
+        const requestEpoch = ++authEpochRef.current
         await logoutUser()
-        setUser(null)
+        if (authEpochRef.current === requestEpoch) {
+            setUser(null)
+            setIsLoading(false)
+        }
     }
 
     const value = {

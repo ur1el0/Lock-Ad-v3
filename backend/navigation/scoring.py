@@ -7,23 +7,6 @@ SIGNAL_ROUTE_DISTANCE_METERS = 50
 INCIDENT_ROUTE_DISTANCE_METERS = 100
 
 
-def haversine_distance(lat1, lon1, lat2, lon2):
-    """
-    Calculate the great circle distance in meters between two points 
-    on the earth (specified in decimal degrees).
-    """
-    # Convert decimal degrees to radians 
-    lon1, lat1, lon2, lat2 = map(math.radians, [float(lon1), float(lat1), float(lon2), float(lat2)])
-
-    # Haversine formula 
-    dlon = lon2 - lon1 
-    dlat = lat2 - lat1 
-    a = math.sin(dlat/2)**2 + math.cos(lat1) * math.cos(lat2) * math.sin(dlon/2)**2
-    c = 2 * math.asin(math.sqrt(a)) 
-    r = 6371000 # Radius of earth in meters
-    return c * r
-
-
 def route_bounding_box(route_coords, buffer_degrees=ROUTE_DATA_BUFFER_DEGREES):
     """Return a buffered (min_lng, max_lng, min_lat, max_lat) route box."""
     if not route_coords:
@@ -87,7 +70,7 @@ def is_point_near_route(point_lat, point_lon, route_coords, threshold=50):
 
     return False
 
-def calculate_route_context(geometry):
+def calculate_route_context(geometry, *, preloaded_incidents=None):
     """Summarize mapped signals and approved reports near a route."""
     coordinates = geometry.get("coordinates", [])
     context = {
@@ -104,17 +87,20 @@ def calculate_route_context(geometry):
     # 1. Calculate bounding box of the route to filter database queries
     min_lng, max_lng, min_lat, max_lat = route_bounding_box(coordinates)
 
-    # 2. Fetch nearby Safety Signals and Incidents
+    # 2. Fetch nearby Safety Signals and Incidents (projecting only needed columns)
     nearby_signals = SafetySignal.objects.filter(
         latitude__gte=min_lat, latitude__lte=max_lat,
         longitude__gte=min_lng, longitude__lte=max_lng
-    )
-    
-    nearby_incidents = IncidentReport.objects.filter(
-        status='APPROVED',
-        latitude__gte=min_lat, latitude__lte=max_lat,
-        longitude__gte=min_lng, longitude__lte=max_lng
-    )
+    ).only('signal_type', 'source', 'latitude', 'longitude', 'updated_at')
+
+    if preloaded_incidents is None:
+        nearby_incidents = IncidentReport.objects.filter(
+            status='APPROVED',
+            latitude__gte=min_lat, latitude__lte=max_lat,
+            longitude__gte=min_lng, longitude__lte=max_lng
+        ).only('incident_type', 'latitude', 'longitude', 'reported_at')
+    else:
+        nearby_incidents = preloaded_incidents
 
     signal_summaries = {}
     for signal in nearby_signals:

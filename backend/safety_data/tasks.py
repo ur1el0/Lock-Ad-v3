@@ -25,6 +25,8 @@ MANUAL_REVIEW_MESSAGE = (
     'Automated vision analysis unavailable. Manual review required.'
 )
 PROCESSING_LEASE = timedelta(seconds=90)
+MAX_ANALYSIS_ATTEMPTS = 3
+MAX_DELETION_ATTEMPTS = 20
 
 
 def _set_analysis_state(
@@ -89,6 +91,19 @@ def recover_stale_incident_image_analysis(report_id):
                 report.analysis_started_at is not None
                 and report.analysis_started_at > timezone.now() - PROCESSING_LEASE
             ):
+                return
+
+            if report.analysis_attempts >= MAX_ANALYSIS_ATTEMPTS:
+                report.analysis_status = 'FAILED'
+                report.analysis_started_at = None
+                report.ai_analysis = MANUAL_REVIEW_MESSAGE
+                report.save(
+                    update_fields=[
+                        'analysis_status',
+                        'analysis_started_at',
+                        'ai_analysis',
+                    ]
+                )
                 return
 
             report.analysis_status = 'PENDING'
@@ -182,9 +197,24 @@ def analyze_incident_image_task(self, report_id):
                 )
                 return
 
+            if report.analysis_attempts >= MAX_ANALYSIS_ATTEMPTS:
+                _set_analysis_state(
+                    report.pk,
+                    'FAILED',
+                    analysis=MANUAL_REVIEW_MESSAGE,
+                )
+                return
+
             report.analysis_status = 'PROCESSING'
             report.analysis_started_at = now
-            report.save(update_fields=['analysis_status', 'analysis_started_at'])
+            report.analysis_attempts += 1
+            report.save(
+                update_fields=[
+                    'analysis_status',
+                    'analysis_started_at',
+                    'analysis_attempts',
+                ]
+            )
     except IncidentReport.DoesNotExist:
         return
 
@@ -253,9 +283,11 @@ def analyze_incident_image_task(self, report_id):
 @shared_task(ignore_result=True)
 def process_pending_incident_image_deletions():
     """Delete queued evidence files and retain failed jobs for the next sweep."""
-    deletion_ids = IncidentImageDeletion.objects.order_by(
-        'created_at', 'pk'
-    ).values_list('pk', flat=True)[:100]
+    deletion_ids = (
+        IncidentImageDeletion.objects.filter(attempts__lt=MAX_DELETION_ATTEMPTS)
+        .order_by('attempts', 'created_at', 'pk')
+        .values_list('pk', flat=True)[:100]
+    )
     deleted_count = 0
 
     for deletion_id in deletion_ids:

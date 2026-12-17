@@ -51,11 +51,8 @@ export function RegisterPage() {
 
     return (
         <GuestAuthLayout>
+            <title>Create Account | Lock-Ad</title>
             <header className="mb-7">
-                <div className="mb-5 inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800">
-                    <span className="h-2 w-2 rounded-full bg-emerald-600" aria-hidden="true" />
-                    New account
-                </div>
                 <div className="mb-4 grid h-11 w-11 place-items-center rounded-xl bg-slate-100 text-primary">
                     <UserPlus className="h-5 w-5" aria-hidden="true" />
                 </div>
@@ -70,7 +67,7 @@ export function RegisterPage() {
             <form onSubmit={handleSubmit} className="space-y-5">
                 {errorMessage && (
                     <div
-                        className="flex items-start gap-2.5 rounded-xl border border-destructive/20 bg-destructive/5 p-3.5 text-destructive motion-safe:animate-in motion-safe:slide-in-from-top-2"
+                        className="flex items-start gap-2.5 rounded-xl border border-destructive/20 bg-destructive/5 p-3.5 text-destructive"
                         role="alert"
                         aria-live="polite"
                     >

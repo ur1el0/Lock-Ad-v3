@@ -21,7 +21,7 @@ const routeSteps = [
     },
 ]
 
-function BrandMark({ compact = false }) {
+function BrandMark() {
     return (
         <div className="flex items-center gap-3">
             <span className="grid h-10 w-10 place-items-center rounded-xl bg-emerald-400/15 text-emerald-700 ring-1 ring-emerald-700/10">
@@ -29,11 +29,6 @@ function BrandMark({ compact = false }) {
             </span>
             <span className="leading-tight">
                 <span className="block text-base font-bold tracking-tight text-foreground">Lock-Ad</span>
-                {!compact && (
-                    <span className="mt-1 block text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                        Routes with local context
-                    </span>
-                )}
             </span>
         </div>
     )
@@ -41,7 +36,7 @@ function BrandMark({ compact = false }) {
 
 export function GuestAuthLayout({ children }) {
     return (
-        <main className="min-h-svh bg-[#f3f6f3] text-foreground">
+        <main className="min-h-svh bg-surface-subtle text-foreground">
             <div className="grid min-h-svh lg:grid-cols-[minmax(20rem,0.92fr)_minmax(0,1.08fr)]">
                 <aside className="relative hidden overflow-hidden bg-primary px-10 py-12 text-primary-foreground lg:flex xl:px-16">
                     <div className="relative z-10 mx-auto flex w-full max-w-xl flex-col">
@@ -101,9 +96,9 @@ export function GuestAuthLayout({ children }) {
                 >
                     <div className="w-full max-w-[27rem]">
                         <div className="mb-6 px-1 lg:hidden">
-                            <BrandMark compact />
+                            <BrandMark />
                         </div>
-                        <div className="rounded-[1.5rem] border border-slate-200/90 bg-white px-6 py-8 shadow-[0_24px_70px_-38px_rgba(15,23,42,0.34)] sm:px-9 sm:py-10">
+                        <div className="rounded-[1.5rem] border border-border bg-card px-6 py-8 shadow-[0_24px_70px_-38px_rgba(15,23,42,0.34)] sm:px-9 sm:py-10">
                             {children}
                         </div>
                     </div>

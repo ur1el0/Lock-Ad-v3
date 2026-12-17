@@ -19,7 +19,7 @@ export function BottomNav() {
         },
         {
             path: "/contacts",
-            label: "SOS / Contacts",
+            label: "Contacts",
             icon: PhoneCall,
         },
     ];
@@ -47,7 +47,7 @@ export function BottomNav() {
                         <Link
                             key={item.path}
                             to={item.path}
-                            className={`flex flex-col items-center justify-center gap-1 py-1.5 px-3 rounded-2xl transition-all duration-200 ${
+                            className={`flex flex-col items-center justify-center gap-1 py-1.5 px-3 rounded-2xl transition-colors duration-200 ${
                                 isActive
                                     ? "text-primary font-bold bg-primary/10 scale-105"
                                     : "text-muted-foreground hover:text-foreground font-medium hover:bg-muted/50"

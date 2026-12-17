@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/6.0/ref/settings/
 """
 import os
 from pathlib import Path
+from urllib.parse import quote
 from celery.schedules import crontab
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
@@ -46,10 +47,12 @@ if not SECRET_KEY or (
 
 OPENROUTESERVICE_API_KEY = os.getenv("OPENROUTESERVICE_API_KEY", "")
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash").strip() or "gemini-3.8-flash"
 
 
 def env_bool(name, default="False"):
-    value = os.getenv(name, default).strip().lower()
+    raw = os.getenv(name)
+    value = (raw if raw is not None and raw.strip() != "" else default).strip().lower()
     if value not in {"true", "false"}:
         raise ImproperlyConfigured(f"{name} must be set to 'True' or 'False'.")
     return value == "true"
@@ -72,13 +75,13 @@ def csv_setting(name, default):
         if value.strip()
     ]
 
-SECURE_COOKIES = os.getenv(
+SECURE_COOKIES = env_bool(
     'DJANGO_SECURE_COOKIES',
     str(not DEBUG),
-).lower() == 'true'
+)
 SESSION_COOKIE_SECURE = SECURE_COOKIES
 CSRF_COOKIE_SECURE = SECURE_COOKIES
-if os.getenv('DJANGO_TRUST_X_FORWARDED_PROTO', 'False').lower() == 'true':
+if env_bool('DJANGO_TRUST_X_FORWARDED_PROTO', 'False'):
     # Enable only when Django is behind the controlled frontend proxy.
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
@@ -153,6 +156,28 @@ TEMPLATES = [
 WSGI_APPLICATION = 'backend.wsgi.application'
 ASGI_APPLICATION = 'backend.asgi.application'
 
+REDIS_HOST = os.getenv("REDIS_HOST", "redis")
+REDIS_PASSWORD = os.getenv("REDIS_PASSWORD", "")
+if (
+    not DEBUG
+    and REDIS_PASSWORD
+    and (
+        REDIS_PASSWORD.startswith('replace-with-')
+        or REDIS_PASSWORD.lower() in SECRET_KEY_PLACEHOLDERS
+    )
+):
+    raise ImproperlyConfigured(
+        'Set REDIS_PASSWORD to a unique secret before starting Django.'
+    )
+
+
+def _redis_url(host, db_index):
+    if REDIS_PASSWORD:
+        encoded_password = quote(REDIS_PASSWORD, safe="")
+        return f"redis://:{encoded_password}@{host}:6379/{db_index}"
+    return f"redis://{host}:6379/{db_index}"
+
+
 # Use Redis for WebSockets in production, fallback to InMemory for local dev
 if DEBUG:
     CHANNEL_LAYERS = {
@@ -160,12 +185,16 @@ if DEBUG:
             "BACKEND": "channels.layers.InMemoryChannelLayer"
         }
     }
-else: 
+else:
     CHANNEL_LAYERS = {
-        "default" :{
+        "default": {
             "BACKEND": "channels_redis.core.RedisChannelLayer",
             "CONFIG": {
-                "hosts": [(os.getenv("REDIS_HOST", "redis"), 6379)],
+                "hosts": [
+                    _redis_url(REDIS_HOST, 0)
+                    if REDIS_PASSWORD
+                    else (REDIS_HOST, 6379)
+                ],
             },
         },
     }
@@ -179,14 +208,27 @@ if DEBUG:
         }
     }
 else:
+    POSTGRES_PASSWORD = os.getenv('POSTGRES_PASSWORD', '')
+    if (
+        not POSTGRES_PASSWORD
+        or POSTGRES_PASSWORD.startswith('replace-with-')
+        or POSTGRES_PASSWORD.lower() in SECRET_KEY_PLACEHOLDERS
+    ):
+        raise ImproperlyConfigured(
+            'Set POSTGRES_PASSWORD to a unique secret before starting Django.'
+        )
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.postgresql',
             'NAME': os.getenv('POSTGRES_DB', 'lockad_db'),
             'USER': os.getenv('POSTGRES_USER', 'postgres'),
-            'PASSWORD': os.getenv('POSTGRES_PASSWORD', ''),
+            'PASSWORD': POSTGRES_PASSWORD,
             'HOST': os.getenv('POSTGRES_HOST', 'db'),
             'PORT': os.getenv('POSTGRES_PORT', '5432'),
+            'CONN_MAX_AGE': 60,
+            'OPTIONS': {
+                'connect_timeout': 5,
+            },
         }
     }
 
@@ -198,15 +240,26 @@ if DEBUG:
         }
     }
 else:
+    _redis_cache_options = {
+        "CLIENT_CLASS": "django_redis.client.DefaultClient",
+    }
+    if REDIS_PASSWORD:
+        _redis_cache_options["PASSWORD"] = REDIS_PASSWORD
     CACHES = {
         "default": {
             "BACKEND": "django_redis.cache.RedisCache",
-            "LOCATION": f"redis://{os.getenv('REDIS_HOST', 'redis')}:6379/1",
-            "OPTIONS": {
-                "CLIENT_CLASS": "django_redis.client.DefaultClient",
-            }
+            "LOCATION": f"redis://{REDIS_HOST}:6379/1",
+            "OPTIONS": _redis_cache_options,
         }
     }
+
+_num_proxies_raw = os.getenv('DJANGO_NUM_PROXIES', '0').strip()
+try:
+    NUM_PROXIES = int(_num_proxies_raw) if _num_proxies_raw else 0
+except ValueError as error:
+    raise ImproperlyConfigured('DJANGO_NUM_PROXIES must be a non-negative integer.') from error
+if NUM_PROXIES < 0:
+    raise ImproperlyConfigured('DJANGO_NUM_PROXIES must be a non-negative integer.')
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
@@ -222,11 +275,15 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES': {
         'anon': '100/day',
         'user': '1000/day',
+        'auth_login': '10/min',
+        'auth_register': '10/hour',
+        'route_preview': '30/hour',
         # Keep provider-backed work under explicit request budgets.
         'incident_image_upload': '10/day',
         'gemini_advisory_anon': '20/hour',
         'gemini_advisory_user': '100/day',
     },
+    'NUM_PROXIES': NUM_PROXIES,
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 50,
 }
@@ -235,7 +292,7 @@ REST_FRAMEWORK = {
 # keeps task messages away from channel-layer and cache keys.
 CELERY_BROKER_URL = os.getenv(
     'CELERY_BROKER_URL',
-    f"redis://{os.getenv('REDIS_HOST', 'localhost')}:6379/2",
+    _redis_url(os.getenv('REDIS_HOST', 'localhost'), 2),
 )
 CELERY_TASK_SERIALIZER = 'json'
 CELERY_ACCEPT_CONTENT = ['json']
@@ -247,8 +304,6 @@ CELERY_TASK_TIME_LIMIT = 60
 CELERY_TASK_SOFT_TIME_LIMIT = 45
 CELERY_BROKER_CONNECTION_TIMEOUT = 5
 CELERY_BROKER_TRANSPORT_OPTIONS = {'visibility_timeout': 300}
-CELERY_RESULT_BACKEND_TRANSPORT_OPTIONS = {'visibility_timeout': 300}
-CELERY_VISIBILITY_TIMEOUT = 300
 
 _image_retention_days = os.getenv('INCIDENT_IMAGE_RETENTION_DAYS', '').strip()
 if _image_retention_days:
@@ -319,7 +374,14 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
-STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+STORAGES = {
+    'default': {
+        'BACKEND': 'django.core.files.storage.FileSystemStorage',
+    },
+    'staticfiles': {
+        'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage',
+    },
+}
 
 # Media files (User uploaded content)
 MEDIA_URL = '/media/'
@@ -334,11 +396,6 @@ LOGGING = {
             'format': '{levelname} {asctime} {module} {process:d} {thread:d} {message}',
             'style': '{',
         },
-        'json': {
-            '()': 'django.utils.log.ServerFormatter',
-            'format': '[{server_time}] {message}',
-            'style': '{',
-        }
     },
     'handlers': {
         'console': {
@@ -346,6 +403,10 @@ LOGGING = {
             'class': 'logging.StreamHandler',
             'formatter': 'verbose',
         },
+    },
+    'root': {
+        'handlers': ['console'],
+        'level': os.getenv('DJANGO_LOG_LEVEL', 'INFO'),
     },
     'loggers': {
         'django': {

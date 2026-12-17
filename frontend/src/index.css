@@ -2,6 +2,7 @@
 
 @theme {
   --color-background: #ffffff;
+  --color-surface-subtle: #f3f6f3;
   --color-foreground: #020817;
 
   --color-card: #ffffff;
@@ -20,7 +21,7 @@
   --color-input: #e2e8f0;
   --color-ring: #94a3b8;
 
-  --color-destructive: #ef4444;
+  --color-destructive: #dc2626;
   --color-destructive-foreground: #f8fafc;
 
   --radius-xl: 0.75rem;
@@ -30,11 +31,31 @@
 }
 
 @layer base {
+  :root {
+    color-scheme: light;
+  }
+
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border;
+  }
+
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
   }
 
   body {
     @apply bg-background text-foreground font-sans antialiased;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }

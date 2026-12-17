@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
+import { useLocation, useNavigate, Link } from 'react-router-dom'
 import { APIError } from '../api/client'
 import { useAuth } from '../hooks/useAuth'
-import { User, Lock, AlertCircle, ArrowRight } from 'lucide-react'
+import { User, Lock, AlertCircle, CheckCircle2, ArrowRight } from 'lucide-react'
 import { GuestAuthLayout } from '../components/GuestAuthLayout'
 
 export function LoginPage() {
@@ -15,6 +15,8 @@ export function LoginPage() {
     
     const { login } = useAuth()
     const navigate = useNavigate()
+    const location = useLocation()
+    const successMessage = location.state?.successMessage || ''
 
     function handleChange(event) {
         const { name, value } = event.target
@@ -45,11 +47,8 @@ export function LoginPage() {
 
   return (
     <GuestAuthLayout>
+      <title>Log In | Lock-Ad</title>
       <header className="mb-7">
-        <div className="mb-5 inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700">
-          <span className="h-2 w-2 rounded-full bg-slate-500" aria-hidden="true" />
-          Returning member
-        </div>
         <div className="mb-4 grid h-11 w-11 place-items-center rounded-xl bg-slate-100 text-primary">
           <User className="h-5 w-5" aria-hidden="true" />
         </div>
@@ -58,9 +57,20 @@ export function LoginPage() {
       </header>
 
       <form onSubmit={handleSubmit} className="space-y-5">
+        {successMessage && !errorMessage && (
+          <div
+            className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-emerald-800"
+            role="status"
+            aria-live="polite"
+          >
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <p className="m-0 text-sm font-medium leading-5">{successMessage}</p>
+          </div>
+        )}
+
         {errorMessage && (
           <div
-            className="flex items-start gap-2.5 rounded-xl border border-destructive/20 bg-destructive/5 p-3.5 text-destructive motion-safe:animate-in motion-safe:slide-in-from-top-2"
+            className="flex items-start gap-2.5 rounded-xl border border-destructive/20 bg-destructive/5 p-3.5 text-destructive"
             role="alert"
             aria-live="polite"
           >
