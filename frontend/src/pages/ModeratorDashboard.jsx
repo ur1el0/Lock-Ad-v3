@@ -85,6 +85,7 @@ export function ModeratorDashboard() {
 
     return (
         <div className="min-h-screen bg-background text-foreground pb-24">
+            <title>Incident Queue | Lock-Ad</title>
             {/* Sticky Mobile & Desktop Header */}
             <header className="sticky top-0 z-20 bg-background/80 backdrop-blur-md border-b border-border px-4 py-4 md:px-8">
                 <div className="max-w-6xl mx-auto flex items-center justify-between gap-4">
@@ -107,8 +108,9 @@ export function ModeratorDashboard() {
                         <p className="text-sm text-muted-foreground mt-1">Reload this page to try again.</p>
                     </div>
                 ) : loading ? (
-                    <div className="flex justify-center items-center py-20">
-                        <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin"></div>
+                    <div role="status" className="flex justify-center items-center py-20">
+                        <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" aria-hidden="true"></div>
+                        <span className="sr-only">Loading incident reports…</span>
                     </div>
                 ) : reports.length === 0 ? (
                     <div className="bg-card p-10 rounded-3xl border border-border shadow-sm text-center">
