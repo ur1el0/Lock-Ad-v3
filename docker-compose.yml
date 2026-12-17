@@ -1,3 +1,19 @@
+x-backend-env: &backend-env
+  DJANGO_DEBUG: "False"
+  DJANGO_SECURE_COOKIES: ${DJANGO_SECURE_COOKIES:-True}
+  DJANGO_TRUST_X_FORWARDED_PROTO: ${DJANGO_TRUST_X_FORWARDED_PROTO:-True}
+  DJANGO_ALLOWED_HOSTS: "${DJANGO_ALLOWED_HOSTS:-127.0.0.1,localhost},${PUBLIC_DOMAIN:-localhost}"
+  DJANGO_CSRF_TRUSTED_ORIGINS: "${DJANGO_CSRF_TRUSTED_ORIGINS:-http://localhost:8003,http://127.0.0.1:8003,http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:5175,http://127.0.0.1:5175},https://${PUBLIC_DOMAIN:-localhost}"
+  DJANGO_CORS_ALLOWED_ORIGINS: "${DJANGO_CORS_ALLOWED_ORIGINS:-http://localhost:8003,http://127.0.0.1:8003,http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:5175,http://127.0.0.1:5175},https://${PUBLIC_DOMAIN:-localhost}"
+  INCIDENT_IMAGE_RETENTION_DAYS: ${INCIDENT_IMAGE_RETENTION_DAYS:-}
+  POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in backend/.env and pass --env-file backend/.env to Docker Compose}
+  POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in backend/.env and pass --env-file backend/.env to Docker Compose}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+  POSTGRES_HOST: db
+  POSTGRES_PORT: 5432
+  REDIS_HOST: redis
+  REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+
 services:
   db:
     image: postgres:15
@@ -18,11 +34,13 @@ services:
   redis:
     image: redis:7
     restart: always
-    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+    command: ["sh", "-c", "exec redis-server --appendonly yes --appendfsync everysec --requirepass \"$$REDIS_PASSWORD\""]
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -33,19 +51,7 @@ services:
     env_file:
       - ./backend/.env
     environment:
-      DJANGO_DEBUG: "False"
-      DJANGO_SECURE_COOKIES: ${DJANGO_SECURE_COOKIES:-False}
-      DJANGO_TRUST_X_FORWARDED_PROTO: ${DJANGO_TRUST_X_FORWARDED_PROTO:-False}
-      DJANGO_ALLOWED_HOSTS: "${DJANGO_ALLOWED_HOSTS:-127.0.0.1,localhost},${PUBLIC_DOMAIN:-localhost}"
-      DJANGO_CSRF_TRUSTED_ORIGINS: "${DJANGO_CSRF_TRUSTED_ORIGINS:-http://localhost:8003,http://127.0.0.1:8003,http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:5175,http://127.0.0.1:5175},https://${PUBLIC_DOMAIN:-localhost}"
-      DJANGO_CORS_ALLOWED_ORIGINS: "${DJANGO_CORS_ALLOWED_ORIGINS:-http://localhost:8003,http://127.0.0.1:8003,http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:5175,http://127.0.0.1:5175},https://${PUBLIC_DOMAIN:-localhost}"
-      INCIDENT_IMAGE_RETENTION_DAYS: ${INCIDENT_IMAGE_RETENTION_DAYS:-}
-      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in backend/.env and pass --env-file backend/.env to Docker Compose}
-      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in backend/.env and pass --env-file backend/.env to Docker Compose}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
-      POSTGRES_HOST: db
-      POSTGRES_PORT: 5432
-      REDIS_HOST: redis
+      <<: *backend-env
     ports:
       - "127.0.0.1:8004:8000"
     volumes:
@@ -73,19 +79,7 @@ services:
     env_file:
       - ./backend/.env
     environment:
-      DJANGO_DEBUG: "False"
-      DJANGO_SECURE_COOKIES: ${DJANGO_SECURE_COOKIES:-False}
-      DJANGO_TRUST_X_FORWARDED_PROTO: ${DJANGO_TRUST_X_FORWARDED_PROTO:-False}
-      DJANGO_ALLOWED_HOSTS: "${DJANGO_ALLOWED_HOSTS:-127.0.0.1,localhost},${PUBLIC_DOMAIN:-localhost}"
-      DJANGO_CSRF_TRUSTED_ORIGINS: "${DJANGO_CSRF_TRUSTED_ORIGINS:-http://localhost:8003,http://127.0.0.1:8003,http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:5175,http://127.0.0.1:5175},https://${PUBLIC_DOMAIN:-localhost}"
-      DJANGO_CORS_ALLOWED_ORIGINS: "${DJANGO_CORS_ALLOWED_ORIGINS:-http://localhost:8003,http://127.0.0.1:8003,http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:5175,http://127.0.0.1:5175},https://${PUBLIC_DOMAIN:-localhost}"
-      INCIDENT_IMAGE_RETENTION_DAYS: ${INCIDENT_IMAGE_RETENTION_DAYS:-}
-      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in backend/.env and pass --env-file backend/.env to Docker Compose}
-      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in backend/.env and pass --env-file backend/.env to Docker Compose}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
-      POSTGRES_HOST: db
-      POSTGRES_PORT: 5432
-      REDIS_HOST: redis
+      <<: *backend-env
     volumes:
       - incident_media:/app/media
     depends_on:
@@ -108,21 +102,9 @@ services:
     env_file:
       - ./backend/.env
     environment:
-      DJANGO_DEBUG: "False"
-      DJANGO_SECURE_COOKIES: ${DJANGO_SECURE_COOKIES:-False}
-      DJANGO_TRUST_X_FORWARDED_PROTO: ${DJANGO_TRUST_X_FORWARDED_PROTO:-False}
-      DJANGO_ALLOWED_HOSTS: "${DJANGO_ALLOWED_HOSTS:-127.0.0.1,localhost},${PUBLIC_DOMAIN:-localhost}"
-      DJANGO_CSRF_TRUSTED_ORIGINS: "${DJANGO_CSRF_TRUSTED_ORIGINS:-http://localhost:8003,http://127.0.0.1:8003,http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:5175,http://127.0.0.1:5175},https://${PUBLIC_DOMAIN:-localhost}"
-      DJANGO_CORS_ALLOWED_ORIGINS: "${DJANGO_CORS_ALLOWED_ORIGINS:-http://localhost:8003,http://127.0.0.1:8003,http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:5175,http://127.0.0.1:5175},https://${PUBLIC_DOMAIN:-localhost}"
-      INCIDENT_IMAGE_RETENTION_DAYS: ${INCIDENT_IMAGE_RETENTION_DAYS:-}
+      <<: *backend-env
       GEMINI_API_KEY: ""
       OPENROUTESERVICE_API_KEY: ""
-      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in backend/.env and pass --env-file backend/.env to Docker Compose}
-      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in backend/.env and pass --env-file backend/.env to Docker Compose}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
-      POSTGRES_HOST: db
-      POSTGRES_PORT: 5432
-      REDIS_HOST: redis
     volumes:
       - celery_beat_data:/var/lib/celery
     depends_on:
