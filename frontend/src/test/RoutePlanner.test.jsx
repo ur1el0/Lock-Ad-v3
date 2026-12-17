@@ -70,6 +70,7 @@ describe('route planner flow', () => {
       'foot-walking',
     )
     expect(await screen.findByText('1.25 km')).toBeInTheDocument()
+    expect(screen.getByText('15 min')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Mapped route context' }))
       .toBeInTheDocument()
     expect(screen.getByText(routePreview.route_context.coverage_note))
