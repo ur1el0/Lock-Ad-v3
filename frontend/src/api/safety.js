@@ -48,7 +48,11 @@ export async function updateIncidentReport(id, data )   {
 }
 
 export const getWeather = async (lat, lng) => {
-    return await client(`/api/safety/weather/?lat=${lat}&lng=${lng}`);
+    const params = new URLSearchParams({
+        lat: String(lat),
+        lng: String(lng),
+    });
+    return await client(`/api/safety/weather/?${params.toString()}`);
 }
 
 export const getAiAdvisory = async (routeData, weatherData) => {
