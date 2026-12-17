@@ -6,7 +6,7 @@ import { LogOut, User } from 'lucide-react';
 
 export function HomePage() {
     const { user, logout } = useAuth();
-    const { originLat, originLng, destLat, destLng, routeGeometry, isTracking, setDestLat, setDestLng } = useRoute(); 
+    const { originLat, originLng, destLat, destLng, routeGeometry, setDestLat, setDestLng } = useRoute(); 
     const navigate = useNavigate();
 
     async function handleLogout() {
@@ -46,7 +46,6 @@ export function HomePage() {
             <main className="w-full h-full pb-[72px]">
                 <Map 
                     routeGeometry={routeGeometry} 
-                    isTracking={isTracking}
                     origin={{lat: parseFloat(originLat), lng: parseFloat(originLng)}}
                     destination={{lat: parseFloat(destLat), lng: parseFloat(destLng)}}
                     onSetDestination={(latlng) => {

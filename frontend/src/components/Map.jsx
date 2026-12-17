@@ -24,16 +24,23 @@ L.Icon.Default.mergeOptions({
     shadowSize: [41, 41]
 })
 
-const liveLocationIcon = L.divIcon({
-    className: 'live-location-icon',
-    html: `<div style="width: 16px; height: 16px; background-color: #3b82f6; border: 3px solid white; border-radius: 50%; box-shadow: 0 0 10px rgba(59, 130, 246, 0.8); animation: pulse 2s infinite;"></div>`,
-    iconSize: [16, 16],
-    iconAnchor: [8, 8]
-});
+const SIGNAL_LABELS = {
+    CCTV: 'CCTV Camera',
+    LIGHT: 'Street Light',
+    POLICE: 'Police Station',
+    MEDICAL: 'Medical Center',
+}
+
+const INCIDENT_LABELS = {
+    LIGHTING: 'Lighting Issue',
+    HAZARD: 'Road Hazard',
+    INCIDENT: 'Security Incident',
+    ACCIDENT: 'Traffic Accident',
+}
 
 const destIcon = L.divIcon({
     className: 'custom-dest-icon bg-transparent border-none',
-    html: `<div style="width: 20px; height: 20px; background-color: #ef4444; border: 3px solid white; border-radius: 50%; box-shadow: 0 4px 6px rgba(0,0,0,0.3);"></div>`,
+    html: `<div style="width: 20px; height: 20px; background-color: #dc2626; border: 3px solid white; border-radius: 50%; box-shadow: 0 4px 6px rgba(0,0,0,0.3);"></div>`,
     iconSize: [20, 20],
     iconAnchor: [10, 10]
 })
@@ -45,22 +52,21 @@ const originIcon = L.divIcon({
     iconAnchor: [10, 10]
 });
 
-export function Map({ routeGeometry, onSetDestination, isTracking, destination, origin, onArrived, user }) {
+export function Map({ routeGeometry, onSetDestination, destination, origin, user }) {
     const mapContainerRef = useRef(null)
     const mapRef = useRef(null)
     const geoJsonLayerRef = useRef(null)
     const markersLayerRef = useRef(null)
-    const liveMarkerRef = useRef(null)
     const destMarkerRef = useRef(null)
     const originMarkerRef = useRef(null)
     const loadRequestIdRef = useRef(0)
+    const cachedDataRef = useRef({ signals: [], incidents: [] })
+    const actionDialogRef = useRef(null)
 
-    // Modal state
     const [reportLocation, setReportLocation] = useState(null)
     const [selectedMapLocation, setSelectedMapLocation] = useState(null)
     const [showFilters, setShowFilters] = useState(false)
 
-    // Internal Filters state
     const [filters, setFilters] = useState({
         signals: { CCTV: true, LIGHT: true, POLICE: true, MEDICAL: true },
         incidents: { LIGHTING: true, HAZARD: true, INCIDENT: true, ACCIDENT: true }
@@ -70,6 +76,29 @@ export function Map({ routeGeometry, onSetDestination, isTracking, destination, 
     useEffect(() => {
         filtersRef.current = filters;
     }, [filters]);
+
+    const renderMarkers = useCallback((activeFilters) => {
+        if (!markersLayerRef.current) return;
+        markersLayerRef.current.clearLayers();
+
+        const { signals, incidents } = cachedDataRef.current;
+
+        signals
+            .filter(signal => activeFilters.signals[signal.signal_type])
+            .forEach(signal => {
+                const marker = L.marker([signal.latitude, signal.longitude]);
+                marker.bindPopup(createSafetySignalPopup(signal));
+                markersLayerRef.current.addLayer(marker);
+            });
+
+        incidents
+            .filter(incident => activeFilters.incidents[incident.incident_type])
+            .forEach(incident => {
+                const marker = L.marker([incident.latitude, incident.longitude]);
+                marker.bindPopup(createIncidentPopup(incident));
+                markersLayerRef.current.addLayer(marker);
+            });
+    }, []);
 
     const handleFilterChange = (category, type) => {
         setFilters(prev => ({
@@ -101,33 +130,17 @@ export function Map({ routeGeometry, onSetDestination, isTracking, destination, 
                 return;
             }
 
-            markersLayerRef.current.clearLayers();
-            const activeFilters = filtersRef.current;
-
-            signals
-                .filter(s => activeFilters.signals[s.signal_type])
-                .forEach(signal => {
-                    const marker = L.marker([signal.latitude, signal.longitude]);
-                    marker.bindPopup(createSafetySignalPopup(signal));
-                    markersLayerRef.current.addLayer(marker);
-                });
-
-            incidents
-                .filter(i => activeFilters.incidents[i.incident_type])
-                .forEach(incident => {
-                    const marker = L.marker([incident.latitude, incident.longitude]);
-                    marker.bindPopup(createIncidentPopup(incident));
-                    markersLayerRef.current.addLayer(marker);
-                });
+            cachedDataRef.current = { signals, incidents };
+            renderMarkers(filtersRef.current);
         } catch (err) {
             console.error("Failed to load safety data:", err);
         }
-    }, []); 
+    }, [renderMarkers]);
 
     useEffect(() => {
         if (!mapContainerRef.current) return
         let moveEndTimer = null
-        
+
         const map = L.map(mapContainerRef.current, { zoomControl: false }).setView([13.9414, 121.6236], 14)
         L.control.zoom({ position: 'bottomright' }).addTo(map)
         mapRef.current = map
@@ -136,13 +149,9 @@ export function Map({ routeGeometry, onSetDestination, isTracking, destination, 
             attribution: '&copy; <a href="https://osm.org/copyright">OpenStreetMap</a> contributors',
         }).addTo(map)
 
-        // Initialize LayerGroup for safety markers
         markersLayerRef.current = L.layerGroup().addTo(map);
-
-        // Fetch initial data
         loadSafetyData(map);
 
-        // Fetch data on map move (debounced)
         map.on('moveend', () => {
             if (moveEndTimer) clearTimeout(moveEndTimer);
             moveEndTimer = setTimeout(() => {
@@ -152,7 +161,6 @@ export function Map({ routeGeometry, onSetDestination, isTracking, destination, 
             }, 300);
         });
 
-        // Locate current user and drop a marker
         map.locate({ setView: false, maxZoom: 16 });
         map.on('locationfound', (e) => {
             if (map !== mapRef.current) return;
@@ -162,7 +170,6 @@ export function Map({ routeGeometry, onSetDestination, isTracking, destination, 
             L.circle(e.latlng, radius).addTo(map);
         });
 
-        // Click listener for setting destination or reporting hazard
         map.on('click', (e) => {
             setSelectedMapLocation(e.latlng)
         });
@@ -170,7 +177,7 @@ export function Map({ routeGeometry, onSetDestination, isTracking, destination, 
         return () => {
             if (moveEndTimer) clearTimeout(moveEndTimer);
             loadRequestIdRef.current += 1;
-            if(mapRef.current) {
+            if (mapRef.current) {
                 mapRef.current.off('moveend');
                 mapRef.current.off('click');
                 mapRef.current.remove()
@@ -180,20 +187,30 @@ export function Map({ routeGeometry, onSetDestination, isTracking, destination, 
             geoJsonLayerRef.current = null;
             destMarkerRef.current = null;
             originMarkerRef.current = null;
-            liveMarkerRef.current = null;
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
     useEffect(() => {
-        if (mapRef.current) {
-            loadSafetyData(mapRef.current);
+        renderMarkers(filters);
+    }, [filters, renderMarkers]);
+
+    useEffect(() => {
+        const dialog = actionDialogRef.current;
+        if (!dialog) return;
+
+        if (selectedMapLocation && !reportLocation) {
+            if (typeof dialog.showModal === 'function' && !dialog.open) {
+                dialog.showModal();
+            }
+        } else if (dialog.open) {
+            dialog.close();
         }
-    }, [filters, loadSafetyData]);
+    }, [selectedMapLocation, reportLocation]);
 
     useEffect(() => {
         const map = mapRef.current
-        if(!map) return
+        if (!map) return
 
         if (geoJsonLayerRef.current) {
             map.removeLayer(geoJsonLayerRef.current)
@@ -208,33 +225,29 @@ export function Map({ routeGeometry, onSetDestination, isTracking, destination, 
                     opacity: 0.8
                 }
             }).addTo(map)
-            
-            geoJsonLayerRef.current = geoJsonLayer    
-            
+
+            geoJsonLayerRef.current = geoJsonLayer
+
             const bounds = geoJsonLayer.getBounds()
-            if(bounds.isValid() && !isTracking) {
+            if (bounds.isValid()) {
                 map.fitBounds(bounds, { padding: [50, 50] })
             }
         }
-    },[routeGeometry, isTracking])
+    }, [routeGeometry])
 
     useEffect(() => {
         const map = mapRef.current;
         if (!map) return;
 
+        if (destMarkerRef.current) {
+            map.removeLayer(destMarkerRef.current);
+            destMarkerRef.current = null;
+        }
+
         if (destination && !isNaN(destination.lat) && !isNaN(destination.lng)) {
-            const latlng = L.latLng(destination.lat, destination.lng);
-            if (!destMarkerRef.current) {
-                // Add a destination marker using our custom red icon
-                destMarkerRef.current = L.marker(latlng, { icon: destIcon }).addTo(map).bindPopup("Destination");
-            } else {
-                destMarkerRef.current.setLatLng(latlng);
-            }
-        } else {
-            if (destMarkerRef.current) {
-                map.removeLayer(destMarkerRef.current);
-                destMarkerRef.current = null;
-            }
+            destMarkerRef.current = L.marker([destination.lat, destination.lng], { icon: destIcon })
+                .addTo(map)
+                .bindPopup("Destination");
         }
     }, [destination]);
 
@@ -242,71 +255,17 @@ export function Map({ routeGeometry, onSetDestination, isTracking, destination, 
         const map = mapRef.current;
         if (!map) return;
 
+        if (originMarkerRef.current) {
+            map.removeLayer(originMarkerRef.current);
+            originMarkerRef.current = null;
+        }
+
         if (origin && !isNaN(origin.lat) && !isNaN(origin.lng)) {
-            const latlng = L.latLng(origin.lat, origin.lng);
-            if (!originMarkerRef.current) {
-                // Add an origin marker using custom green icon
-                originMarkerRef.current = L.marker(latlng, { icon: originIcon }).addTo(map).bindPopup("Origin");
-            } else {
-                originMarkerRef.current.setLatLng(latlng);
-            }
-        } else {
-            if (originMarkerRef.current) {
-                map.removeLayer(originMarkerRef.current);
-                originMarkerRef.current = null;
-            }
+            originMarkerRef.current = L.marker([origin.lat, origin.lng], { icon: originIcon })
+                .addTo(map)
+                .bindPopup("Origin");
         }
     }, [origin]);
-
-    useEffect(() => {
-        let watchId;
-        const map = mapRef.current;
-
-        if (isTracking && map) {
-            watchId = navigator.geolocation.watchPosition(
-                (position) => {
-                    const { latitude, longitude } = position.coords;
-                    const latlng = L.latLng(latitude, longitude);
-
-                    if (!liveMarkerRef.current) {
-                        liveMarkerRef.current = L.marker(latlng, { icon: liveLocationIcon, zIndexOffset: 1000 }).addTo(map);
-                    } else {
-                        liveMarkerRef.current.setLatLng(latlng);
-                    }
-
-                    map.panTo(latlng, { animate: true, duration: 1.0 });
-
-                    if (destination && onArrived) {
-                        const destLatLng = L.latLng(destination.lat, destination.lng);
-                        const distance = map.distance(latlng, destLatLng);
-                        
-                        if (distance <= 20) {
-                            onArrived();
-                        }
-                    }
-                },
-                (error) => {
-                    console.error("Error watching position:", error);
-                },
-                {
-                    enableHighAccuracy: true,
-                    maximumAge: 0,
-                    timeout: 5000
-                }
-            );
-        } else {
-            if (liveMarkerRef.current && map) {
-                map.removeLayer(liveMarkerRef.current);
-                liveMarkerRef.current = null;
-            }
-        }
-
-        return () => {
-            if (watchId !== undefined) {
-                navigator.geolocation.clearWatch(watchId);
-            }
-        };
-    }, [isTracking, destination, onArrived]);
 
     // WebSocket for Real-Time Incidents (with exponential-backoff reconnect)
     useEffect(() => {
@@ -345,6 +304,14 @@ export function Map({ routeGeometry, onSetDestination, isTracking, destination, 
                     lng < -180 || lng > 180
                 ) {
                     return
+                }
+
+                cachedDataRef.current = {
+                    ...cachedDataRef.current,
+                    incidents: [
+                        ...cachedDataRef.current.incidents.filter(item => item.id !== newIncident.id),
+                        newIncident,
+                    ],
                 }
 
                 const activeIncidentFilters = filtersRef.current?.incidents
@@ -386,15 +353,6 @@ export function Map({ routeGeometry, onSetDestination, isTracking, destination, 
 
     return (
         <div className="w-full h-full relative">
-            <style>
-                {`
-                @keyframes pulse {
-                    0% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.7); }
-                    70% { box-shadow: 0 0 0 10px rgba(59, 130, 246, 0); }
-                    100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0); }
-                }
-                `}
-            </style>
             <div className="w-full h-full relative isolate z-0">
                 <div
                     ref={mapContainerRef}
@@ -414,13 +372,12 @@ export function Map({ routeGeometry, onSetDestination, isTracking, destination, 
                 </p>
             </aside>
 
-            {/* ONLY ADMINS SEE FILTERS */}
-            {!isTracking && user?.is_staff && (
+            {user?.is_staff && (
                 <div className="absolute top-20 right-4 z-20 flex flex-col items-end gap-3">
-                    {/* Toggle Button */}
-                    <button 
+                    <button
                         type="button"
                         aria-expanded={showFilters}
+                        aria-controls="moderator-filters-panel"
                         onClick={() => setShowFilters(!showFilters)}
                         className={`p-3 rounded-xl shadow-lg border transition-colors flex items-center gap-2 font-bold text-sm ${showFilters ? 'bg-primary text-primary-foreground border-primary' : 'bg-background text-foreground border-border hover:bg-muted'}`}
                     >
@@ -428,25 +385,27 @@ export function Map({ routeGeometry, onSetDestination, isTracking, destination, 
                         {showFilters ? 'Hide Filters' : 'Map Filters'}
                     </button>
 
-                    {/* Filter Panel (Only shown if showFilters is true) */}
                     {showFilters && (
-                        <div className="bg-background/95 backdrop-blur-xl p-4 rounded-xl shadow-xl border border-border w-64 max-h-[65vh] overflow-y-auto">
-                            <h4 className="mt-0 mb-3 text-sm font-bold text-foreground flex items-center gap-2 border-b border-border pb-2">
-                                <Shield className="w-4 h-4 text-destructive" /> Moderator Filters
-                            </h4>
-                            
+                        <div
+                            id="moderator-filters-panel"
+                            className="bg-background/95 backdrop-blur-xl p-4 rounded-xl shadow-xl border border-border w-64 max-h-[65vh] overflow-y-auto"
+                        >
+                            <h3 className="mt-0 mb-3 text-sm font-bold text-foreground flex items-center gap-2 border-b border-border pb-2">
+                                <Shield className="w-4 h-4 text-destructive" aria-hidden="true" /> Moderator Filters
+                            </h3>
+
                             <div className="mb-4">
                                 <strong className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Infrastructure</strong>
-                                <div className="flex flex-col gap-2 mt-2">
+                                <div className="flex flex-col gap-1.5 mt-2">
                                     {Object.keys(filters.signals).map(type => (
-                                        <label key={type} className="flex items-center gap-3 text-xs font-semibold text-foreground cursor-pointer hover:bg-muted p-1.5 rounded-md transition-colors">
-                                            <input 
-                                                type="checkbox" 
-                                                checked={filters.signals[type]} 
+                                        <label key={type} className="flex items-center gap-3 text-xs font-semibold text-foreground cursor-pointer hover:bg-muted p-2 rounded-md transition-colors">
+                                            <input
+                                                type="checkbox"
+                                                checked={filters.signals[type]}
                                                 onChange={() => handleFilterChange('signals', type)}
                                                 className="w-4 h-4 rounded border-input text-primary focus:ring-primary accent-primary"
                                             />
-                                            {type}
+                                            {SIGNAL_LABELS[type] || type}
                                         </label>
                                     ))}
                                 </div>
@@ -454,16 +413,16 @@ export function Map({ routeGeometry, onSetDestination, isTracking, destination, 
 
                             <div>
                                 <strong className="text-xs font-bold text-muted-foreground uppercase tracking-wider">User Incidents</strong>
-                                <div className="flex flex-col gap-2 mt-2">
+                                <div className="flex flex-col gap-1.5 mt-2">
                                     {Object.keys(filters.incidents).map(type => (
-                                        <label key={type} className="flex items-center gap-3 text-xs font-semibold text-foreground cursor-pointer hover:bg-muted p-1.5 rounded-md transition-colors">
-                                            <input 
-                                                type="checkbox" 
-                                                checked={filters.incidents[type]} 
+                                        <label key={type} className="flex items-center gap-3 text-xs font-semibold text-foreground cursor-pointer hover:bg-muted p-2 rounded-md transition-colors">
+                                            <input
+                                                type="checkbox"
+                                                checked={filters.incidents[type]}
                                                 onChange={() => handleFilterChange('incidents', type)}
                                                 className="w-4 h-4 rounded border-input text-primary focus:ring-primary accent-primary"
                                             />
-                                            {type}
+                                            {INCIDENT_LABELS[type] || type}
                                         </label>
                                     ))}
                                 </div>
@@ -473,52 +432,58 @@ export function Map({ routeGeometry, onSetDestination, isTracking, destination, 
                 </div>
             )}
 
-            {selectedMapLocation && !reportLocation && !isTracking && (
-                <div
-                    role="dialog"
-                    aria-modal="true"
-                    aria-labelledby="map-action-title"
-                    className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex justify-center items-center p-4"
-                >
-                    <div className="bg-background p-6 rounded-2xl w-[320px] max-w-[calc(100vw-2rem)] shadow-2xl border border-border flex flex-col gap-4">
+            <dialog
+                ref={actionDialogRef}
+                aria-labelledby="map-action-title"
+                onCancel={(event) => {
+                    event.preventDefault();
+                    setSelectedMapLocation(null);
+                }}
+                className="m-auto w-[320px] max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-background p-6 text-foreground shadow-2xl backdrop:bg-black/40 backdrop:backdrop-blur-sm"
+            >
+                {selectedMapLocation && !reportLocation && (
+                    <div className="flex flex-col gap-4">
                         <div>
                             <h3 id="map-action-title" className="m-0 text-lg font-bold text-foreground">Map Action</h3>
-                            <p className="m-0 text-xs font-mono text-muted-foreground mt-1">
+                            <p className="m-0 text-xs font-mono tabular-nums text-muted-foreground mt-1">
                                 {selectedMapLocation.lat.toFixed(4)}, {selectedMapLocation.lng.toFixed(4)}
                             </p>
                         </div>
-                        
+
                         <div className="flex flex-col gap-2 mt-2">
-                            <button 
+                            <button
+                                type="button"
                                 onClick={() => {
                                     if (onSetDestination) onSetDestination(selectedMapLocation);
                                     setSelectedMapLocation(null);
-                                }} 
-                                className="w-full py-2.5 bg-primary text-primary-foreground font-bold rounded-xl shadow-md hover:bg-primary/90 transition-colors"
+                                }}
+                                className="w-full py-2.5 bg-primary text-primary-foreground font-bold rounded-xl shadow-sm hover:bg-primary/90 transition-colors"
                             >
                                 Set as Destination
                             </button>
-                            
-                            <button 
+
+                            <button
+                                type="button"
                                 onClick={() => {
                                     setReportLocation(selectedMapLocation);
                                     setSelectedMapLocation(null);
-                                }} 
-                                className="w-full py-2.5 bg-destructive text-destructive-foreground font-bold rounded-xl shadow-md hover:bg-destructive/90 transition-colors"
+                                }}
+                                className="w-full py-2.5 bg-destructive text-destructive-foreground font-bold rounded-xl shadow-sm hover:bg-destructive/90 transition-colors"
                             >
                                 Report Hazard Here
                             </button>
 
-                            <button 
-                                onClick={() => setSelectedMapLocation(null)} 
-                                className="w-full py-2.5 mt-2 bg-secondary text-secondary-foreground font-bold rounded-xl hover:bg-secondary/80 transition-colors"
+                            <button
+                                type="button"
+                                onClick={() => setSelectedMapLocation(null)}
+                                className="w-full py-2.5 mt-1 bg-secondary text-secondary-foreground font-bold rounded-xl hover:bg-secondary/80 transition-colors"
                             >
                                 Cancel
                             </button>
                         </div>
                     </div>
-                </div>
-            )}
+                )}
+            </dialog>
 
             {reportLocation && (
                 <ReportModal
