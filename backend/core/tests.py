@@ -105,3 +105,10 @@ class ProductionSettingsRegressionTests(SimpleTestCase):
         })
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('DJANGO_SECURE_COOKIES', result.stderr)
+
+    def test_empty_postgres_password_rejected_when_debug_false(self):
+        result = self._eval_settings({
+            'POSTGRES_PASSWORD': '',
+        })
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('POSTGRES_PASSWORD', result.stderr)

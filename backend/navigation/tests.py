@@ -179,3 +179,45 @@ class SavedRouteSecurityTests(APITestCase):
         
         # Admin is allowed to delete
         self.assertEqual(admin_response.status_code, status.HTTP_204_NO_CONTENT)
+
+    def test_saved_route_rejects_out_of_range_coordinates(self):
+        self.client.force_authenticate(user=self.user_b)
+        response = self.client.post(
+            self.url,
+            {
+                'name': 'Invalid',
+                'origin_lat': 120.0,
+                'origin_lng': 121.6,
+                'dest_lat': 13.9,
+                'dest_lng': 121.6,
+            },
+            format='json',
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('origin_lat', response.data)
+
+    def test_saved_route_enforces_per_user_cap(self):
+        SavedRoute.objects.bulk_create([
+            SavedRoute(
+                user=self.user_b,
+                name=f'Route {index}',
+                origin_lat=13.9,
+                origin_lng=121.6,
+                dest_lat=13.95,
+                dest_lng=121.65,
+            )
+            for index in range(25)
+        ])
+        self.client.force_authenticate(user=self.user_b)
+        response = self.client.post(
+            self.url,
+            {
+                'name': 'Route 26',
+                'origin_lat': 13.9,
+                'origin_lng': 121.6,
+                'dest_lat': 13.95,
+                'dest_lng': 121.65,
+            },
+            format='json',
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
