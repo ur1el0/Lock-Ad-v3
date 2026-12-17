@@ -23,6 +23,11 @@ class RoutePreviewRequestSerializer(serializers.Serializer):
 from .models import SavedRoute
 
 class SavedRouteSerializer(serializers.ModelSerializer):
+    origin_lat = serializers.FloatField(min_value=-90, max_value=90)
+    origin_lng = serializers.FloatField(min_value=-180, max_value=180)
+    dest_lat = serializers.FloatField(min_value=-90, max_value=90)
+    dest_lng = serializers.FloatField(min_value=-180, max_value=180)
+
     class Meta:
         model = SavedRoute
         fields = ['id', 'name', 'origin_lat', 'origin_lng', 'dest_lat', 'dest_lng', 'created_at']
