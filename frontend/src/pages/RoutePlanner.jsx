@@ -34,17 +34,48 @@ export function RoutePlannerPage() {
         : null;
 
     useEffect(() => {
-        getSavedRoutes().then(setSavedRoutes).catch(err => console.error("Failed to fetch saved routes", err));
+        let active = true;
+        getSavedRoutes()
+            .then(routes => {
+                if (active) setSavedRoutes(routes);
+            })
+            .catch(err => console.error("Failed to fetch saved routes", err));
+        return () => {
+            active = false;
+        };
     }, []);
 
-    // Weather fetch based on origin
+    // Weather fetch based on origin (debounced and coordinate-validated)
     useEffect(() => {
         if (!originLat || !originLng) return;
 
+        const parsedLat = Number(originLat);
+        const parsedLng = Number(originLng);
+        if (
+            !Number.isFinite(parsedLat) ||
+            !Number.isFinite(parsedLng) ||
+            parsedLat < -90 || parsedLat > 90 ||
+            parsedLng < -180 || parsedLng > 180
+        ) {
+            return;
+        }
+
+        let active = true;
         const requestedOriginKey = `${originLat},${originLng}`;
-        getWeather(originLat, originLng)
-            .then(data => setWeatherSnapshot({ originKey: requestedOriginKey, data }))
-            .catch(err => console.error("Failed to fetch weather", err));
+        const timer = setTimeout(() => {
+            getWeather(parsedLat, parsedLng)
+                .then(data => {
+                    if (active) {
+                        setWeatherSnapshot({ originKey: requestedOriginKey, data });
+                    }
+                })
+                .catch(err => console.error("Failed to fetch weather", err));
+        }, 400);
+
+        return () => {
+            active = false;
+            clearTimeout(timer);
+        };
     }, [originLat, originLng]);
 
     const handleUseCurrentLocation = () => {
@@ -161,6 +192,7 @@ export function RoutePlannerPage() {
 
     return (
         <div className="min-h-screen bg-background pb-24 pt-6 px-4">
+            <title>Plan a Route | Lock-Ad</title>
             <div className="max-w-md mx-auto space-y-6">
                 
                 <header>
@@ -287,10 +319,16 @@ export function RoutePlannerPage() {
                             <span>Route Details</span>
                         </div>
                         
-                        <div className="grid grid-cols-1 gap-3">
+                        <div className="grid grid-cols-2 gap-3">
                             <div className="bg-muted/50 p-3 rounded-2xl flex flex-col items-center justify-center text-center">
                                 <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1">Distance</span>
-                                <span className="text-lg font-black text-foreground">{(routeStats.distance / 1000).toFixed(2)} km</span>
+                                <span className="text-lg font-black text-foreground tabular-nums">{(routeStats.distance / 1000).toFixed(2)} km</span>
+                            </div>
+                            <div className="bg-muted/50 p-3 rounded-2xl flex flex-col items-center justify-center text-center">
+                                <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1">Estimated time</span>
+                                <span className="text-lg font-black text-foreground tabular-nums">
+                                    {routeStats.duration != null ? `${Math.max(1, Math.round(routeStats.duration / 60))} min` : '—'}
+                                </span>
                             </div>
                         </div>
 

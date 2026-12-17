@@ -10,12 +10,16 @@ export function HomePage() {
     const navigate = useNavigate();
 
     async function handleLogout() {
-        await logout();
-        navigate('/login');
+        try {
+            await logout();
+        } finally {
+            navigate('/login');
+        }
     }
 
     return (
         <div className="h-dvh w-full relative bg-slate-100 overflow-hidden">
+            <title>Map | Lock-Ad</title>
             <header className="absolute top-4 left-4 right-4 z-30 flex justify-between items-start pointer-events-none">
                 <div className="bg-card/90 backdrop-blur-md border border-border p-3 rounded-2xl shadow-lg pointer-events-auto flex items-center gap-3">
                     <div className="w-10 h-10 bg-primary/10 rounded-xl flex items-center justify-center">

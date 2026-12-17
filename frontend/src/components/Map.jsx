@@ -1,6 +1,9 @@
 import { useEffect, useRef, useCallback, useState } from "react";
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png'
+import markerIcon from 'leaflet/dist/images/marker-icon.png'
+import markerShadow from 'leaflet/dist/images/marker-shadow.png'
 import { fetchSafetySignals, fetchIncidents } from '../api/safety'
 import { ReportModal } from './ReportModal'
 import {
@@ -12,9 +15,9 @@ import { Shield } from "lucide-react";
 
 delete L.Icon.Default.prototype._getIconUrl
 L.Icon.Default.mergeOptions({
-    iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png',
-    iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png',
-    shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
+    iconRetinaUrl: markerIcon2x,
+    iconUrl: markerIcon,
+    shadowUrl: markerShadow,
     iconSize: [25, 41],
     iconAnchor: [12, 41],
     popupAnchor: [1, -34],
@@ -50,6 +53,7 @@ export function Map({ routeGeometry, onSetDestination, isTracking, destination, 
     const liveMarkerRef = useRef(null)
     const destMarkerRef = useRef(null)
     const originMarkerRef = useRef(null)
+    const loadRequestIdRef = useRef(0)
 
     // Modal state
     const [reportLocation, setReportLocation] = useState(null)
@@ -78,6 +82,7 @@ export function Map({ routeGeometry, onSetDestination, isTracking, destination, 
     };
 
     const loadSafetyData = useCallback(async (map) => {
+        const requestId = ++loadRequestIdRef.current;
         const bounds = map.getBounds();
         const params = {
             min_lat: bounds.getSouth(),
@@ -92,26 +97,28 @@ export function Map({ routeGeometry, onSetDestination, isTracking, destination, 
                 fetchIncidents(params)
             ]);
 
-            if (markersLayerRef.current) {
-                markersLayerRef.current.clearLayers();
-                const activeFilters = filtersRef.current;
-
-                signals
-                    .filter(s => activeFilters.signals[s.signal_type])
-                    .forEach(signal => {
-                        const marker = L.marker([signal.latitude, signal.longitude]);
-                        marker.bindPopup(createSafetySignalPopup(signal));
-                        markersLayerRef.current.addLayer(marker);
-                    });
-
-                incidents
-                    .filter(i => activeFilters.incidents[i.incident_type])
-                    .forEach(incident => {
-                        const marker = L.marker([incident.latitude, incident.longitude]);
-                        marker.bindPopup(createIncidentPopup(incident));
-                        markersLayerRef.current.addLayer(marker);
-                    });
+            if (requestId !== loadRequestIdRef.current || !markersLayerRef.current) {
+                return;
             }
+
+            markersLayerRef.current.clearLayers();
+            const activeFilters = filtersRef.current;
+
+            signals
+                .filter(s => activeFilters.signals[s.signal_type])
+                .forEach(signal => {
+                    const marker = L.marker([signal.latitude, signal.longitude]);
+                    marker.bindPopup(createSafetySignalPopup(signal));
+                    markersLayerRef.current.addLayer(marker);
+                });
+
+            incidents
+                .filter(i => activeFilters.incidents[i.incident_type])
+                .forEach(incident => {
+                    const marker = L.marker([incident.latitude, incident.longitude]);
+                    marker.bindPopup(createIncidentPopup(incident));
+                    markersLayerRef.current.addLayer(marker);
+                });
         } catch (err) {
             console.error("Failed to load safety data:", err);
         }
@@ -119,6 +126,7 @@ export function Map({ routeGeometry, onSetDestination, isTracking, destination, 
 
     useEffect(() => {
         if (!mapContainerRef.current) return
+        let moveEndTimer = null
         
         const map = L.map(mapContainerRef.current, { zoomControl: false }).setView([13.9414, 121.6236], 14)
         L.control.zoom({ position: 'bottomright' }).addTo(map)
@@ -134,8 +142,15 @@ export function Map({ routeGeometry, onSetDestination, isTracking, destination, 
         // Fetch initial data
         loadSafetyData(map);
 
-        // Fetch data on map move
-        map.on('moveend', () => loadSafetyData(map));
+        // Fetch data on map move (debounced)
+        map.on('moveend', () => {
+            if (moveEndTimer) clearTimeout(moveEndTimer);
+            moveEndTimer = setTimeout(() => {
+                if (mapRef.current === map) {
+                    loadSafetyData(map);
+                }
+            }, 300);
+        });
 
         // Locate current user and drop a marker
         map.locate({ setView: false, maxZoom: 16 });
@@ -153,12 +168,19 @@ export function Map({ routeGeometry, onSetDestination, isTracking, destination, 
         });
 
         return () => {
+            if (moveEndTimer) clearTimeout(moveEndTimer);
+            loadRequestIdRef.current += 1;
             if(mapRef.current) {
                 mapRef.current.off('moveend');
                 mapRef.current.off('click');
                 mapRef.current.remove()
                 mapRef.current = null
             }
+            markersLayerRef.current = null;
+            geoJsonLayerRef.current = null;
+            destMarkerRef.current = null;
+            originMarkerRef.current = null;
+            liveMarkerRef.current = null;
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
@@ -286,38 +308,79 @@ export function Map({ routeGeometry, onSetDestination, isTracking, destination, 
         };
     }, [isTracking, destination, onArrived]);
 
-    // WebSocket for Real-Time Incidents
+    // WebSocket for Real-Time Incidents (with exponential-backoff reconnect)
     useEffect(() => {
+        let isDisposed = false
+        let socket = null
+        let reconnectTimer = null
+        let reconnectAttempts = 0
+
         const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
         const wsUrl = `${wsProtocol}//${window.location.host}/ws/incidents/`
 
-        const socket = new WebSocket(wsUrl)
+        function connect() {
+            if (isDisposed) return
+            socket = new WebSocket(wsUrl)
 
-        socket.onopen = () => {
-            console.log('Connected to real-time incidents channel')
-        }
+            socket.onopen = () => {
+                reconnectAttempts = 0
+            }
 
-        socket.onmessage = (event) => {
-            const data = JSON.parse(event.data)
-            if(data.type === 'incident_update') {
+            socket.onmessage = (event) => {
+                let data
+                try {
+                    data = JSON.parse(event.data)
+                } catch {
+                    return
+                }
+                if (data?.type !== 'incident_update' || !data.data) return
+
                 const newIncident = data.data
-                console.log("New incident received!", newIncident)
+                const lat = Number(newIncident.latitude)
+                const lng = Number(newIncident.longitude)
+                if (
+                    !Number.isFinite(lat) ||
+                    !Number.isFinite(lng) ||
+                    lat < -90 || lat > 90 ||
+                    lng < -180 || lng > 180
+                ) {
+                    return
+                }
 
-                // Add the new marker to the map instantly using Leaflet
+                const activeIncidentFilters = filtersRef.current?.incidents
+                if (
+                    activeIncidentFilters &&
+                    newIncident.incident_type in activeIncidentFilters &&
+                    !activeIncidentFilters[newIncident.incident_type]
+                ) {
+                    return
+                }
+
                 if (markersLayerRef.current) {
-                    const marker = L.marker([newIncident.latitude, newIncident.longitude])
+                    const marker = L.marker([lat, lng])
                     marker.bindPopup(createIncidentPopup(newIncident))
                     markersLayerRef.current.addLayer(marker)
                 }
             }
+
+            socket.onerror = () => {
+                socket?.close()
+            }
+
+            socket.onclose = (event) => {
+                if (isDisposed || event.code === 4401) return
+                const delayMs = Math.min(30_000, 1000 * (2 ** reconnectAttempts))
+                reconnectAttempts += 1
+                reconnectTimer = setTimeout(connect, delayMs)
+            }
         }
 
-        socket.onclose = () => {
-            console.log('Disconnected from real-time incidents channel')
-        }
+        connect()
 
         return () => {
-            socket.close()
+            isDisposed = true
+            if (reconnectTimer) clearTimeout(reconnectTimer)
+            socket?.close()
         }
     }, [])
 
