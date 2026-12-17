@@ -1,14 +1,18 @@
-from rest_framework import status
+from django.contrib.auth import get_user_model
+from django.db import transaction
+from rest_framework import status, viewsets, permissions
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 
 from navigation.serializers import RoutePreviewRequestSerializer
 from navigation.services import get_route_preview, RoutingConfigurationError, RoutingProviderError
-from rest_framework import viewsets, permissions
 from .models import SavedRoute
 from .serializers import SavedRouteSerializer
+
+MAX_SAVED_ROUTES_PER_USER = 25
 
 
 class RoutePreviewThrottle(UserRateThrottle):
@@ -69,4 +73,12 @@ class SavedRouteViewSet(viewsets.ModelViewSet):
         return SavedRoute.objects.filter(user=user).order_by('-created_at')
 
     def perform_create(self, serializer):
-        serializer.save(user=self.request.user)
+        with transaction.atomic():
+            user = get_user_model().objects.select_for_update().get(
+                pk=self.request.user.pk
+            )
+            if SavedRoute.objects.filter(user=user).count() >= MAX_SAVED_ROUTES_PER_USER:
+                raise ValidationError({
+                    'detail': f'You can save up to {MAX_SAVED_ROUTES_PER_USER} routes.'
+                })
+            serializer.save(user=user)

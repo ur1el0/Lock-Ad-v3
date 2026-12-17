@@ -208,12 +208,21 @@ if DEBUG:
         }
     }
 else:
+    POSTGRES_PASSWORD = os.getenv('POSTGRES_PASSWORD', '')
+    if (
+        not POSTGRES_PASSWORD
+        or POSTGRES_PASSWORD.startswith('replace-with-')
+        or POSTGRES_PASSWORD.lower() in SECRET_KEY_PLACEHOLDERS
+    ):
+        raise ImproperlyConfigured(
+            'Set POSTGRES_PASSWORD to a unique secret before starting Django.'
+        )
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.postgresql',
             'NAME': os.getenv('POSTGRES_DB', 'lockad_db'),
             'USER': os.getenv('POSTGRES_USER', 'postgres'),
-            'PASSWORD': os.getenv('POSTGRES_PASSWORD', ''),
+            'PASSWORD': POSTGRES_PASSWORD,
             'HOST': os.getenv('POSTGRES_HOST', 'db'),
             'PORT': os.getenv('POSTGRES_PORT', '5432'),
             'CONN_MAX_AGE': 60,
