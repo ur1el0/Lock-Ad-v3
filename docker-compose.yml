@@ -4,8 +4,8 @@ x-backend-env: &backend-env
   DJANGO_TRUST_X_FORWARDED_PROTO: ${DJANGO_TRUST_X_FORWARDED_PROTO:-True}
   DJANGO_NUM_PROXIES: ${DJANGO_NUM_PROXIES:-2}
   DJANGO_ALLOWED_HOSTS: "${DJANGO_ALLOWED_HOSTS:-127.0.0.1,localhost},${PUBLIC_DOMAIN:-localhost}"
-  DJANGO_CSRF_TRUSTED_ORIGINS: "${DJANGO_CSRF_TRUSTED_ORIGINS:-http://localhost:8003,http://127.0.0.1:8003,http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:5175,http://127.0.0.1:5175},https://${PUBLIC_DOMAIN:-localhost}"
-  DJANGO_CORS_ALLOWED_ORIGINS: "${DJANGO_CORS_ALLOWED_ORIGINS:-http://localhost:8003,http://127.0.0.1:8003,http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:5175,http://127.0.0.1:5175},https://${PUBLIC_DOMAIN:-localhost}"
+  DJANGO_CSRF_TRUSTED_ORIGINS: "${DJANGO_CSRF_TRUSTED_ORIGINS:-http://localhost:8003,http://127.0.0.1:8003},https://${PUBLIC_DOMAIN:-localhost}"
+  DJANGO_CORS_ALLOWED_ORIGINS: "${DJANGO_CORS_ALLOWED_ORIGINS:-http://localhost:8003,http://127.0.0.1:8003},https://${PUBLIC_DOMAIN:-localhost}"
   INCIDENT_IMAGE_RETENTION_DAYS: ${INCIDENT_IMAGE_RETENTION_DAYS:-}
   POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in backend/.env and pass --env-file backend/.env to Docker Compose}
   POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in backend/.env and pass --env-file backend/.env to Docker Compose}
@@ -49,6 +49,8 @@ services:
   backend:
     build: ./backend
     restart: always
+    security_opt:
+      - no-new-privileges:true
     env_file:
       - ./backend/.env
     environment:
@@ -76,7 +78,9 @@ services:
   worker:
     build: ./backend
     restart: always
-    command: ["celery", "-A", "backend", "worker", "--loglevel=info", "--concurrency=2"]
+    security_opt:
+      - no-new-privileges:true
+    command: ["celery", "-A", "backend", "worker", "--loglevel=info", "--concurrency=2", "--max-tasks-per-child=100"]
     env_file:
       - ./backend/.env
     environment:
@@ -98,6 +102,8 @@ services:
   beat:
     build: ./backend
     restart: always
+    security_opt:
+      - no-new-privileges:true
     command: ["celery", "-A", "backend", "beat", "--loglevel=info", "--schedule=/var/lib/celery/celerybeat-schedule"]
     profiles: ["production"]
     env_file:
@@ -113,10 +119,18 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /var/lib/celery/celerybeat-schedule || pgrep -f 'celery.*beat' >/dev/null"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
 
   frontend:
     build: ./frontend
     restart: always
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "127.0.0.1:8003:8080"
     volumes:
@@ -124,10 +138,18 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
   caddy:
     image: caddy:2-alpine
     restart: always
+    security_opt:
+      - no-new-privileges:true
     profiles: ["production"]
     environment:
       PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:-localhost}
@@ -141,7 +163,13 @@ services:
       - caddy_config:/config
     depends_on:
       frontend:
-        condition: service_started
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:2019/config/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
 volumes:
   postgres_data:
