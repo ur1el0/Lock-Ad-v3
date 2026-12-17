@@ -100,11 +100,9 @@ describe('moderator incident queue', () => {
       .toHaveTextContent('Couldn’t load incident reports')
   })
 
-  it('shows the API error when a moderation update fails', async () => {
-    const alertMock = vi.fn()
+  it('shows the API error inline when a moderation update fails', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
     const user = userEvent.setup()
-    vi.stubGlobal('alert', alertMock)
     updateIncidentReport.mockRejectedValue(new APIError(
       'Please wait a moment before trying again.',
       429,
@@ -117,12 +115,30 @@ describe('moderator incident queue', () => {
       screen.getByRole('button', { name: 'Approve incident report number 17' }),
     )
 
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Please wait a moment before trying again.',
+    )
+    consoleError.mockRestore()
+  })
+
+  it('marks a report as resolved and supports status filtering', async () => {
+    const user = userEvent.setup()
+
+    renderModeratorDashboard()
+    await screen.findByRole('heading', { name: 'ACCIDENT' })
+    await user.click(
+      screen.getByRole('button', { name: 'Mark incident report number 17 as resolved' }),
+    )
+
     await waitFor(() => {
-      expect(alertMock).toHaveBeenCalledWith(
-        'Please wait a moment before trying again.',
+      expect(updateIncidentReport).toHaveBeenCalledWith(
+        17,
+        { status: 'RESOLVED' },
       )
     })
-    consoleError.mockRestore()
+
+    await user.click(screen.getByRole('button', { name: /Approved/i }))
+    expect(screen.getByRole('heading', { name: 'No reports need review' })).toBeInTheDocument()
   })
 
   it('uses light-surface high-contrast status badges without OS dark-mode overrides', async () => {
