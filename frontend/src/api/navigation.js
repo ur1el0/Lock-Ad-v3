@@ -1,20 +1,10 @@
-import { client, getAllPages } from "./client";
-import { getCsrfToken } from "./auth";
+import { csrfClient, getAllPages } from './client';
 
 export async function getRoutePreview(origin, destination, profile = 'foot-walking') {
-    const csrfToken = await getCsrfToken();
-
-    return client('/api/navigation/routes/preview/', {
+    return csrfClient('/api/navigation/routes/preview/', {
         method: 'POST',
-        body: {
-            origin,
-            destination,
-            profile
-        },
-        headers: {
-            'X-CSRFToken': csrfToken
-        }
-    })
+        body: { origin, destination, profile },
+    });
 }
 
 export async function getSavedRoutes() {
@@ -22,12 +12,8 @@ export async function getSavedRoutes() {
 }
 
 export async function createSavedRoute(data) {
-    const csrfToken = await getCsrfToken();
-    return client('/api/navigation/saved-routes/', {
+    return csrfClient('/api/navigation/saved-routes/', {
         method: 'POST',
         body: data,
-        headers: {
-            'X-CSRFToken': csrfToken
-        }
     });
 }

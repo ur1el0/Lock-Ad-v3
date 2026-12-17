@@ -123,6 +123,17 @@ export async function client(path, options = {}) {
     return data
 }
 
+export async function csrfClient(path, options = {}) {
+    const csrfData = await client('/api/auth/csrf/');
+    return client(path, {
+        ...options,
+        headers: {
+            ...(options.headers || {}),
+            'X-CSRFToken': csrfData.csrfToken,
+        },
+    });
+}
+
 function normalizeApiPath(path) {
     let url;
     try {
