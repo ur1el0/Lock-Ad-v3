@@ -1,10 +1,7 @@
 import logging
-import math
 import warnings
-import requests
 
 from django.conf import settings
-from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Q
 from django.http import FileResponse, Http404
@@ -26,10 +23,10 @@ from safety_data.serializers import (
     WeatherRequestSerializer,
 )
 from safety_data.tasks import MANUAL_REVIEW_MESSAGE, analyze_incident_image_task
+from safety_data.weather_service import WeatherProviderError, fetch_current_weather
 
 
 logger = logging.getLogger(__name__)
-WEATHER_CACHE_TTL_SECONDS = 300
 
 
 def filter_by_bounding_box(queryset, query_params):
@@ -180,24 +177,6 @@ class IncidentReportViewSet(viewsets.ModelViewSet):
             )
             report.refresh_from_db(fields=['analysis_status', 'ai_analysis'])
 
-def weather_condition_from_code(weather_code):
-    if weather_code == 0:
-        return 'Clear sky'
-    if 1 <= weather_code <= 3:
-        return 'Cloudy'
-    if weather_code in (45, 48):
-        return 'Fog'
-    if 51 <= weather_code <= 67:
-        return 'Rain'
-    if 71 <= weather_code <= 77 or weather_code in (85, 86):
-        return 'Snow'
-    if 80 <= weather_code <= 82:
-        return 'Rain showers'
-    if 95 <= weather_code <= 99:
-        return 'Thunderstorm'
-    return 'Unknown'
-
-
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def get_weather(request):
@@ -205,70 +184,16 @@ def get_weather(request):
     serializer.is_valid(raise_exception=True)
     latitude = serializer.validated_data['lat']
     longitude = serializer.validated_data['lng']
-    cache_key = f'weather:v1:{round(latitude, 2):.2f}:{round(longitude, 2):.2f}'
-    cached_weather = cache.get(cache_key)
-    if cached_weather is not None:
-        return Response(cached_weather)
 
-    # Call the Open-Meteo API
-    url = 'https://api.open-meteo.com/v1/forecast'
-
-    try: 
-        response = requests.get(
-            url,
-            params={
-                'latitude': latitude,
-                'longitude': longitude,
-                'current_weather': 'true',
-            },
-            timeout=5,
-        )
-        response.raise_for_status()
-        data = response.json()
-        if not isinstance(data, dict):
-            return Response(
-                {'error': 'Weather provider returned invalid data.'},
-                status=status.HTTP_502_BAD_GATEWAY,
-            )
-        current_weather = data.get('current_weather')
-        if not isinstance(current_weather, dict):
-            return Response(
-                {'error': 'Weather provider returned invalid data.'},
-                status=status.HTTP_502_BAD_GATEWAY,
-            )
-
-        raw_temperature = current_weather.get('temperature')
-        weather_code = current_weather.get('weathercode')
-        try:
-            temperature = float(raw_temperature)
-        except (TypeError, ValueError):
-            return Response(
-                {'error': 'Weather provider returned invalid data.'},
-                status=status.HTTP_502_BAD_GATEWAY,
-            )
-        if (
-            not math.isfinite(temperature)
-            or isinstance(weather_code, bool)
-            or not isinstance(weather_code, int)
-            or not 0 <= weather_code <= 99
-        ):
-            return Response(
-                {'error': 'Weather provider returned invalid data.'},
-                status=status.HTTP_502_BAD_GATEWAY,
-            )
-
-        weather_payload = {
-            'temperature': temperature,
-            'weather_code': weather_code,
-            'condition': weather_condition_from_code(weather_code),
-        }
-        cache.set(cache_key, weather_payload, timeout=WEATHER_CACHE_TTL_SECONDS)
-        return Response(weather_payload)
-    except (requests.RequestException, ValueError):
+    try:
+        weather_payload = fetch_current_weather(latitude, longitude)
+    except WeatherProviderError as error:
         return Response(
-            {'error': 'Failed to fetch weather data.'},
+            {'error': str(error)},
             status=status.HTTP_502_BAD_GATEWAY,
         )
+
+    return Response(weather_payload)
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
