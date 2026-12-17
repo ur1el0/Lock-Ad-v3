@@ -2,6 +2,7 @@
 
 @theme {
   --color-background: #ffffff;
+  --color-surface-subtle: #f3f6f3;
   --color-foreground: #020817;
 
   --color-card: #ffffff;

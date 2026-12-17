@@ -200,11 +200,19 @@ export function Map({ routeGeometry, onSetDestination, destination, origin, user
         if (!dialog) return;
 
         if (selectedMapLocation && !reportLocation) {
-            if (typeof dialog.showModal === 'function' && !dialog.open) {
-                dialog.showModal();
+            if (!dialog.open) {
+                if (typeof dialog.showModal === 'function') {
+                    dialog.showModal();
+                } else {
+                    dialog.setAttribute('open', '');
+                }
             }
         } else if (dialog.open) {
-            dialog.close();
+            if (typeof dialog.close === 'function') {
+                dialog.close();
+            } else {
+                dialog.removeAttribute('open');
+            }
         }
     }, [selectedMapLocation, reportLocation]);
 

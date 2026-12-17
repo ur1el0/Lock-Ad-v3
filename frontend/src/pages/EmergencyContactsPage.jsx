@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { getEmergencyContacts, addEmergencyContact, deleteEmergencyContact } from "../api/emergency";
 import { APIError } from "../api/client";
 import { useAuth } from "../hooks/useAuth";
@@ -15,6 +15,27 @@ export function EmergencyContactsPage() {
     const [phoneNumber, setPhoneNumber] = useState('');
     const [relationship, setRelationship] = useState('');
     const [submitting, setSubmitting] = useState(false);
+    const [deleteTarget, setDeleteTarget] = useState(null);
+    const [deleting, setDeleting] = useState(false);
+    const deleteDialogRef = useRef(null);
+
+    useEffect(() => {
+        const dialog = deleteDialogRef.current;
+        if (!dialog) return;
+        if (deleteTarget && !dialog.open) {
+            if (typeof dialog.showModal === 'function') {
+                dialog.showModal();
+            } else {
+                dialog.setAttribute('open', '');
+            }
+        } else if (!deleteTarget && dialog.open) {
+            if (typeof dialog.close === 'function') {
+                dialog.close();
+            } else {
+                dialog.removeAttribute('open');
+            }
+        }
+    }, [deleteTarget]);
 
     useEffect(() => {
         let active = true;
@@ -60,16 +81,22 @@ export function EmergencyContactsPage() {
         }
     }
 
-    async function handleDelete(id) {
-        if (!window.confirm("Are you sure you want to delete this contact?")) return;
+    async function handleConfirmDelete() {
+        if (!deleteTarget) return;
+        setDeleting(true);
+        setError(null);
         try {
-            await deleteEmergencyContact(id);
-            setContacts(contacts.filter(c => c.id !== id));
+            await deleteEmergencyContact(deleteTarget.id);
+            setContacts(prev => prev.filter(c => c.id !== deleteTarget.id));
+            setDeleteTarget(null);
         } catch (e) {
             console.error(e);
-            alert(e instanceof APIError
+            setError(e instanceof APIError
                 ? e.message
                 : 'We couldn’t delete this contact. Try again.');
+            setDeleteTarget(null);
+        } finally {
+            setDeleting(false);
         }
     }
 
@@ -140,7 +167,7 @@ export function EmergencyContactsPage() {
                                     {user?.is_staff && (
                                         <button
                                             type="button"
-                                            onClick={() => handleDelete(contact.id)}
+                                            onClick={() => setDeleteTarget(contact)}
                                             className="p-2.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-xl transition-colors"
                                             aria-label={`Delete ${contact.name} from emergency contacts`}
                                         >
@@ -217,6 +244,47 @@ export function EmergencyContactsPage() {
                     </form>
                 </section>
             </main>
+
+            <dialog
+                ref={deleteDialogRef}
+                aria-labelledby="delete-contact-dialog-title"
+                onCancel={(event) => {
+                    event.preventDefault();
+                    if (!deleting) setDeleteTarget(null);
+                }}
+                className="m-auto w-[calc(100vw-2rem)] max-w-sm rounded-2xl border border-border bg-background p-6 text-foreground shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm"
+            >
+                {deleteTarget && (
+                    <div className="space-y-4">
+                        <div>
+                            <h2 id="delete-contact-dialog-title" className="m-0 text-base font-bold text-foreground">
+                                Remove emergency contact?
+                            </h2>
+                            <p className="m-0 mt-1.5 text-sm text-muted-foreground">
+                                Remove <strong className="text-foreground">{deleteTarget.name}</strong> from saved emergency contacts?
+                            </p>
+                        </div>
+                        <div className="flex justify-end gap-2 pt-2">
+                            <button
+                                type="button"
+                                onClick={() => setDeleteTarget(null)}
+                                disabled={deleting}
+                                className="px-4 py-2 bg-secondary text-secondary-foreground text-xs font-bold rounded-xl hover:bg-secondary/80 transition-colors disabled:opacity-50"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleConfirmDelete}
+                                disabled={deleting}
+                                className="px-4 py-2 bg-destructive text-destructive-foreground text-xs font-bold rounded-xl hover:bg-destructive/90 transition-colors disabled:opacity-50"
+                            >
+                                {deleting ? 'Removing…' : 'Remove contact'}
+                            </button>
+                        </div>
+                    </div>
+                )}
+            </dialog>
         </div>
     );
 }
