@@ -2,11 +2,14 @@
 .env.*
 !.env.example
 venv/
+venv*/
 __pycache__/
 *.py[cod]
 *.sqlite3
 *.sqlite
 media/
 staticfiles/
+seed_mock_data.py
+tests.http
 .git/
 .vscode/
