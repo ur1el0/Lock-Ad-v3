@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/6.0/ref/settings/
 """
 import os
 from pathlib import Path
+from urllib.parse import quote
 from celery.schedules import crontab
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
@@ -49,7 +50,8 @@ GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
 
 
 def env_bool(name, default="False"):
-    value = os.getenv(name, default).strip().lower()
+    raw = os.getenv(name)
+    value = (raw if raw is not None and raw.strip() != "" else default).strip().lower()
     if value not in {"true", "false"}:
         raise ImproperlyConfigured(f"{name} must be set to 'True' or 'False'.")
     return value == "true"
@@ -72,13 +74,13 @@ def csv_setting(name, default):
         if value.strip()
     ]
 
-SECURE_COOKIES = os.getenv(
+SECURE_COOKIES = env_bool(
     'DJANGO_SECURE_COOKIES',
     str(not DEBUG),
-).lower() == 'true'
+)
 SESSION_COOKIE_SECURE = SECURE_COOKIES
 CSRF_COOKIE_SECURE = SECURE_COOKIES
-if os.getenv('DJANGO_TRUST_X_FORWARDED_PROTO', 'False').lower() == 'true':
+if env_bool('DJANGO_TRUST_X_FORWARDED_PROTO', 'False'):
     # Enable only when Django is behind the controlled frontend proxy.
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
@@ -153,6 +155,28 @@ TEMPLATES = [
 WSGI_APPLICATION = 'backend.wsgi.application'
 ASGI_APPLICATION = 'backend.asgi.application'
 
+REDIS_HOST = os.getenv("REDIS_HOST", "redis")
+REDIS_PASSWORD = os.getenv("REDIS_PASSWORD", "")
+if (
+    not DEBUG
+    and REDIS_PASSWORD
+    and (
+        REDIS_PASSWORD.startswith('replace-with-')
+        or REDIS_PASSWORD.lower() in SECRET_KEY_PLACEHOLDERS
+    )
+):
+    raise ImproperlyConfigured(
+        'Set REDIS_PASSWORD to a unique secret before starting Django.'
+    )
+
+
+def _redis_url(host, db_index):
+    if REDIS_PASSWORD:
+        encoded_password = quote(REDIS_PASSWORD, safe="")
+        return f"redis://:{encoded_password}@{host}:6379/{db_index}"
+    return f"redis://{host}:6379/{db_index}"
+
+
 # Use Redis for WebSockets in production, fallback to InMemory for local dev
 if DEBUG:
     CHANNEL_LAYERS = {
@@ -160,12 +184,16 @@ if DEBUG:
             "BACKEND": "channels.layers.InMemoryChannelLayer"
         }
     }
-else: 
+else:
     CHANNEL_LAYERS = {
-        "default" :{
+        "default": {
             "BACKEND": "channels_redis.core.RedisChannelLayer",
             "CONFIG": {
-                "hosts": [(os.getenv("REDIS_HOST", "redis"), 6379)],
+                "hosts": [
+                    _redis_url(REDIS_HOST, 0)
+                    if REDIS_PASSWORD
+                    else (REDIS_HOST, 6379)
+                ],
             },
         },
     }
@@ -198,13 +226,16 @@ if DEBUG:
         }
     }
 else:
+    _redis_cache_options = {
+        "CLIENT_CLASS": "django_redis.client.DefaultClient",
+    }
+    if REDIS_PASSWORD:
+        _redis_cache_options["PASSWORD"] = REDIS_PASSWORD
     CACHES = {
         "default": {
             "BACKEND": "django_redis.cache.RedisCache",
-            "LOCATION": f"redis://{os.getenv('REDIS_HOST', 'redis')}:6379/1",
-            "OPTIONS": {
-                "CLIENT_CLASS": "django_redis.client.DefaultClient",
-            }
+            "LOCATION": f"redis://{REDIS_HOST}:6379/1",
+            "OPTIONS": _redis_cache_options,
         }
     }
 
@@ -235,7 +266,7 @@ REST_FRAMEWORK = {
 # keeps task messages away from channel-layer and cache keys.
 CELERY_BROKER_URL = os.getenv(
     'CELERY_BROKER_URL',
-    f"redis://{os.getenv('REDIS_HOST', 'localhost')}:6379/2",
+    _redis_url(os.getenv('REDIS_HOST', 'localhost'), 2),
 )
 CELERY_TASK_SERIALIZER = 'json'
 CELERY_ACCEPT_CONTENT = ['json']
@@ -319,7 +350,14 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
-STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+STORAGES = {
+    'default': {
+        'BACKEND': 'django.core.files.storage.FileSystemStorage',
+    },
+    'staticfiles': {
+        'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage',
+    },
+}
 
 # Media files (User uploaded content)
 MEDIA_URL = '/media/'
