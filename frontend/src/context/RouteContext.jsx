@@ -9,7 +9,6 @@ export const RouteProvider = ({ children }) => {
     const [routeGeometry, setRouteGeometry] = useState(null);
     const [routeStats, setRouteStats] = useState(null);
     const [aiAdvisory, setAiAdvisory] = useState(null);
-    const [isTracking, setIsTracking] = useState(false);
 
     return (
         <RouteContext.Provider value={{
@@ -20,7 +19,6 @@ export const RouteProvider = ({ children }) => {
             routeGeometry, setRouteGeometry,
             routeStats, setRouteStats,
             aiAdvisory, setAiAdvisory,
-            isTracking, setIsTracking,
         }}>
             {children}
         </RouteContext.Provider>

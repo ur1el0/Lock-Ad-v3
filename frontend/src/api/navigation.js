@@ -31,13 +31,3 @@ export async function createSavedRoute(data) {
         }
     });
 }
-
-export async function deleteSavedRoute(id) {
-    const csrfToken = await getCsrfToken();
-    return client(`/api/navigation/saved-routes/${id}/`, {
-        method: 'DELETE',
-        headers: {
-            'X-CSRFToken': csrfToken
-        }
-    });
-}
