@@ -1,8 +1,10 @@
 import logging
 import math
+import warnings
 import requests
 
 from django.conf import settings
+from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Q
 from django.http import FileResponse, Http404
@@ -23,13 +25,11 @@ from safety_data.serializers import (
     TravelAdvisoryRequestSerializer,
     WeatherRequestSerializer,
 )
-from safety_data.tasks import analyze_incident_image_task
+from safety_data.tasks import MANUAL_REVIEW_MESSAGE, analyze_incident_image_task
 
 
 logger = logging.getLogger(__name__)
-MANUAL_REVIEW_MESSAGE = (
-    'Automated vision analysis unavailable. Manual review required.'
-)
+WEATHER_CACHE_TTL_SECONDS = 300
 
 
 def filter_by_bounding_box(queryset, query_params):
@@ -99,13 +99,16 @@ class IncidentImageView(APIView):
         stored_image = None
         try:
             stored_image = report.image.open('rb')
-            with Image.open(stored_image) as image:
-                content_type = Image.MIME.get(image.format)
+            with warnings.catch_warnings():
+                warnings.simplefilter('error', Image.DecompressionBombWarning)
+                with Image.open(stored_image) as image:
+                    content_type = Image.MIME.get(image.format)
             if content_type not in {'image/jpeg', 'image/png', 'image/webp'}:
                 raise ValueError('Unsupported stored image format.')
             stored_image.seek(0)
         except (
             Image.DecompressionBombError,
+            Image.DecompressionBombWarning,
             OSError,
             SyntaxError,
             UnidentifiedImageError,
@@ -202,6 +205,10 @@ def get_weather(request):
     serializer.is_valid(raise_exception=True)
     latitude = serializer.validated_data['lat']
     longitude = serializer.validated_data['lng']
+    cache_key = f'weather:v1:{round(latitude, 2):.2f}:{round(longitude, 2):.2f}'
+    cached_weather = cache.get(cache_key)
+    if cached_weather is not None:
+        return Response(cached_weather)
 
     # Call the Open-Meteo API
     url = 'https://api.open-meteo.com/v1/forecast'
@@ -250,11 +257,13 @@ def get_weather(request):
                 status=status.HTTP_502_BAD_GATEWAY,
             )
 
-        return Response({
+        weather_payload = {
             'temperature': temperature,
             'weather_code': weather_code,
             'condition': weather_condition_from_code(weather_code),
-        })
+        }
+        cache.set(cache_key, weather_payload, timeout=WEATHER_CACHE_TTL_SECONDS)
+        return Response(weather_payload)
     except (requests.RequestException, ValueError):
         return Response(
             {'error': 'Failed to fetch weather data.'},

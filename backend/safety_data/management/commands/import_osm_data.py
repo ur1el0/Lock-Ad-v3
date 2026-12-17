@@ -100,7 +100,7 @@ class Command(BaseCommand):
         for element in elements:
             if not isinstance(element, dict):
                 raise CommandError('Overpass returned a malformed element; existing records were preserved.')
-            if element['type'] != 'node':
+            if element.get('type') != 'node':
                 continue
 
             lat = element.get('lat')
@@ -126,7 +126,7 @@ class Command(BaseCommand):
 
             # Determine signal type
             signal_type = None
-            name = tags.get('name', '')
+            name = str(tags.get('name') or '')[:255]
 
             if tags.get('amenity') in ['hospital', 'clinic']:
                 signal_type = 'MEDICAL'
