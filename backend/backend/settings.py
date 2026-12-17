@@ -216,6 +216,10 @@ else:
             'PASSWORD': os.getenv('POSTGRES_PASSWORD', ''),
             'HOST': os.getenv('POSTGRES_HOST', 'db'),
             'PORT': os.getenv('POSTGRES_PORT', '5432'),
+            'CONN_MAX_AGE': 60,
+            'OPTIONS': {
+                'connect_timeout': 5,
+            },
         }
     }
 
@@ -291,8 +295,6 @@ CELERY_TASK_TIME_LIMIT = 60
 CELERY_TASK_SOFT_TIME_LIMIT = 45
 CELERY_BROKER_CONNECTION_TIMEOUT = 5
 CELERY_BROKER_TRANSPORT_OPTIONS = {'visibility_timeout': 300}
-CELERY_RESULT_BACKEND_TRANSPORT_OPTIONS = {'visibility_timeout': 300}
-CELERY_VISIBILITY_TIMEOUT = 300
 
 _image_retention_days = os.getenv('INCIDENT_IMAGE_RETENTION_DAYS', '').strip()
 if _image_retention_days:
@@ -385,11 +387,6 @@ LOGGING = {
             'format': '{levelname} {asctime} {module} {process:d} {thread:d} {message}',
             'style': '{',
         },
-        'json': {
-            '()': 'django.utils.log.ServerFormatter',
-            'format': '[{server_time}] {message}',
-            'style': '{',
-        }
     },
     'handlers': {
         'console': {
@@ -397,6 +394,10 @@ LOGGING = {
             'class': 'logging.StreamHandler',
             'formatter': 'verbose',
         },
+    },
+    'root': {
+        'handlers': ['console'],
+        'level': os.getenv('DJANGO_LOG_LEVEL', 'INFO'),
     },
     'loggers': {
         'django': {
