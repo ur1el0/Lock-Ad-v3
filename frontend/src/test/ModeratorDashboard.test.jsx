@@ -124,4 +124,12 @@ describe('moderator incident queue', () => {
     })
     consoleError.mockRestore()
   })
+
+  it('uses light-surface high-contrast status badges without OS dark-mode overrides', async () => {
+    renderModeratorDashboard()
+
+    const badge = await screen.findByText('PENDING')
+    expect(badge.className).not.toMatch(/\bdark:/)
+    expect(badge.className).toContain('text-amber-800')
+  })
 })
