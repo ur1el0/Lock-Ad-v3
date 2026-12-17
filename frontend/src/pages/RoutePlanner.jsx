@@ -3,7 +3,7 @@ import { getRoutePreview, getSavedRoutes, createSavedRoute } from "../api/naviga
 import { getAiAdvisory, getWeather } from "../api/safety";
 import { APIError } from "../api/client";
 import { 
-    Cloud, Sun, CloudRain, CloudLightning, Sparkles, Shield, 
+    Cloud, Sun, CloudRain, CloudLightning, Shield, 
     Star, MapPin, PersonStanding, AlertTriangle 
 } from 'lucide-react';
 import { useRoute } from "../context/useRoute";
@@ -160,7 +160,7 @@ export function RoutePlannerPage() {
     };
 
     return (
-        <div className="min-h-screen bg-background pb-24 pt-6 px-4 animate-in fade-in duration-300">
+        <div className="min-h-screen bg-background pb-24 pt-6 px-4">
             <div className="max-w-md mx-auto space-y-6">
                 
                 <header>
@@ -264,7 +264,7 @@ export function RoutePlannerPage() {
                 {savedRoutes.length > 0 && (
                     <div className="space-y-3">
                         <h3 className="text-sm font-bold text-foreground">Saved Routes</h3>
-                        <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide">
+                        <div className="flex gap-2 overflow-x-auto pb-2">
                             {savedRoutes.map(route => (
                                 <button
                                     key={route.id}
@@ -281,7 +281,7 @@ export function RoutePlannerPage() {
 
                 {/* Route Preview Results */}
                 {routeStats && (
-                    <div className="bg-card border border-border rounded-3xl p-5 shadow-sm space-y-5 animate-in slide-in-from-bottom-4">
+                    <div className="bg-card border border-border rounded-3xl p-5 shadow-sm space-y-5">
                         <div className="flex items-center gap-2 text-primary font-bold">
                             <PersonStanding className="w-5 h-5" />
                             <span>Route Details</span>
@@ -328,22 +328,23 @@ export function RoutePlannerPage() {
                                 {savingRoute ? 'Saving...' : 'Save Route'}
                             </button>
                             <button
+                                type="button"
                                 onClick={requestAiAdvisory}
                                 disabled={fetchingAi}
-                                className="flex-[2] flex items-center justify-center gap-2 py-3 bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white text-xs font-bold rounded-xl hover:opacity-90 transition-opacity shadow-md disabled:opacity-50"
+                                className="flex-[2] flex items-center justify-center gap-2 py-3 bg-primary text-primary-foreground text-xs font-bold rounded-xl hover:bg-primary/90 transition-colors shadow-sm disabled:opacity-50"
                             >
-                                <Sparkles className="w-4 h-4" />
+                                <Shield className="w-4 h-4" aria-hidden="true" />
                                 {fetchingAi ? 'Preparing...' : 'Get trip advisory'}
                             </button>
                         </div>
 
                         {/* AI Advisory Result */}
                         {aiAdvisory && (
-                            <div className="mt-4 p-4 bg-violet-500/10 border border-violet-500/20 rounded-2xl animate-in fade-in">
-                                <div className="flex items-center gap-2 text-violet-600 dark:text-violet-400 font-black text-sm mb-2">
-                                    <Shield className="w-4 h-4" /> Trip Advisory
+                            <div className="mt-4 p-4 bg-muted border border-border rounded-2xl">
+                                <div className="flex items-center gap-2 text-foreground font-bold text-sm mb-2">
+                                    <Shield className="w-4 h-4 text-emerald-700" aria-hidden="true" /> Trip Advisory
                                 </div>
-                                <div className="prose prose-sm prose-violet dark:prose-invert max-w-none text-sm">
+                                <div className="text-sm text-foreground/90 whitespace-pre-line leading-relaxed">
                                     {aiAdvisory.advisory}
                                 </div>
                             </div>

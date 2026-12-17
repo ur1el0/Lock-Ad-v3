@@ -42,8 +42,8 @@ export function ReportModal({ lat, lng, onClose, onSuccess }) {
     };
 
     return (
-        <div className="fixed inset-0 overflow-y-auto bg-black/60 backdrop-blur-sm z-[9999] flex justify-center items-start sm:items-center p-4 animate-in fade-in duration-200" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-            <div className="my-auto max-h-[calc(100dvh-2rem)] overflow-y-auto bg-background border border-border p-6 rounded-2xl w-full max-w-sm shadow-2xl flex flex-col gap-5 animate-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 overflow-y-auto bg-black/60 backdrop-blur-sm z-50 flex justify-center items-start sm:items-center p-4" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+            <div className="my-auto max-h-[calc(100dvh-2rem)] overflow-y-auto bg-background border border-border p-6 rounded-2xl w-full max-w-sm shadow-2xl flex flex-col gap-5">
                 
                 <div className="border-b border-border pb-3">
                     <h2 id="modal-title" className="m-0 text-xl font-extrabold text-foreground tracking-tight">Report an incident</h2>
@@ -53,7 +53,7 @@ export function ReportModal({ lat, lng, onClose, onSuccess }) {
                 </div>
                 
                 {error && (
-                    <div role="alert" className="bg-destructive/10 border border-destructive/20 text-destructive text-sm font-semibold p-3 rounded-xl animate-in slide-in-from-top-2">
+                    <div role="alert" className="bg-destructive/10 border border-destructive/20 text-destructive text-sm font-semibold p-3 rounded-xl">
                         {error}
                     </div>
                 )}

@@ -75,16 +75,16 @@ export function ModeratorDashboard() {
     const getStatusBadge = (status) => {
         switch (status) {
             case 'APPROVED':
-                return 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20';
+                return 'bg-emerald-50 text-emerald-800 border-emerald-200';
             case 'PENDING':
-                return 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20';
+                return 'bg-amber-50 text-amber-800 border-amber-200';
             default:
-                return 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20';
+                return 'bg-rose-50 text-rose-800 border-rose-200';
         }
     };
 
     return (
-        <div className="min-h-screen bg-background text-foreground pb-24 md:pb-12 animate-in fade-in duration-300">
+        <div className="min-h-screen bg-background text-foreground pb-24">
             {/* Sticky Mobile & Desktop Header */}
             <header className="sticky top-0 z-20 bg-background/80 backdrop-blur-md border-b border-border px-4 py-4 md:px-8">
                 <div className="max-w-6xl mx-auto flex items-center justify-between gap-4">

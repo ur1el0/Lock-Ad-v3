@@ -120,7 +120,8 @@ export function Map({ routeGeometry, onSetDestination, isTracking, destination, 
     useEffect(() => {
         if (!mapContainerRef.current) return
         
-        const map = L.map(mapContainerRef.current).setView([13.9414, 121.6236], 14)
+        const map = L.map(mapContainerRef.current, { zoomControl: false }).setView([13.9414, 121.6236], 14)
+        L.control.zoom({ position: 'bottomright' }).addTo(map)
         mapRef.current = map
 
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -331,14 +332,16 @@ export function Map({ routeGeometry, onSetDestination, isTracking, destination, 
                 }
                 `}
             </style>
-            <div
-                ref={mapContainerRef}
-                className="w-full h-full rounded-none"
-            />
+            <div className="w-full h-full relative isolate z-0">
+                <div
+                    ref={mapContainerRef}
+                    className="w-full h-full rounded-none"
+                />
+            </div>
 
             <aside
                 aria-labelledby="map-data-limits-title"
-                className="absolute bottom-4 left-4 z-[900] w-[calc(100%-2rem)] max-w-sm rounded-xl border border-border bg-background/95 p-3 text-foreground shadow-lg backdrop-blur-sm"
+                className="absolute bottom-4 left-4 z-10 w-[calc(100%-5.5rem)] max-w-sm rounded-xl border border-border bg-background/95 p-3 text-foreground shadow-lg backdrop-blur-sm"
             >
                 <h2 id="map-data-limits-title" className="mb-1 text-xs font-bold">
                     Map data limitations
@@ -350,19 +353,21 @@ export function Map({ routeGeometry, onSetDestination, isTracking, destination, 
 
             {/* ONLY ADMINS SEE FILTERS */}
             {!isTracking && user?.is_staff && (
-                <div className="absolute top-6 right-6 z-[1000] flex flex-col items-end gap-3">
+                <div className="absolute top-20 right-4 z-20 flex flex-col items-end gap-3">
                     {/* Toggle Button */}
                     <button 
+                        type="button"
+                        aria-expanded={showFilters}
                         onClick={() => setShowFilters(!showFilters)}
-                        className={`p-3 rounded-xl shadow-lg border transition-all flex items-center gap-2 font-bold text-sm ${showFilters ? 'bg-primary text-primary-foreground border-primary' : 'bg-background text-foreground border-border hover:bg-muted'}`}
+                        className={`p-3 rounded-xl shadow-lg border transition-colors flex items-center gap-2 font-bold text-sm ${showFilters ? 'bg-primary text-primary-foreground border-primary' : 'bg-background text-foreground border-border hover:bg-muted'}`}
                     >
-                        <Shield className="w-4 h-4" />
+                        <Shield className="w-4 h-4" aria-hidden="true" />
                         {showFilters ? 'Hide Filters' : 'Map Filters'}
                     </button>
 
                     {/* Filter Panel (Only shown if showFilters is true) */}
                     {showFilters && (
-                        <div className="bg-background/95 backdrop-blur-xl p-4 rounded-xl shadow-xl border border-border w-64 max-h-[70vh] overflow-y-auto animate-in fade-in slide-in-from-top-4">
+                        <div className="bg-background/95 backdrop-blur-xl p-4 rounded-xl shadow-xl border border-border w-64 max-h-[65vh] overflow-y-auto">
                             <h4 className="mt-0 mb-3 text-sm font-bold text-foreground flex items-center gap-2 border-b border-border pb-2">
                                 <Shield className="w-4 h-4 text-destructive" /> Moderator Filters
                             </h4>
@@ -406,10 +411,15 @@ export function Map({ routeGeometry, onSetDestination, isTracking, destination, 
             )}
 
             {selectedMapLocation && !reportLocation && !isTracking && (
-                <div className="absolute inset-0 bg-black/40 backdrop-blur-sm z-[9999] flex justify-center items-center">
-                    <div className="bg-background p-6 rounded-2xl w-[320px] shadow-2xl border border-border flex flex-col gap-4 transform transition-all">
+                <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="map-action-title"
+                    className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex justify-center items-center p-4"
+                >
+                    <div className="bg-background p-6 rounded-2xl w-[320px] max-w-[calc(100vw-2rem)] shadow-2xl border border-border flex flex-col gap-4">
                         <div>
-                            <h3 className="m-0 text-lg font-bold text-foreground">Map Action</h3>
+                            <h3 id="map-action-title" className="m-0 text-lg font-bold text-foreground">Map Action</h3>
                             <p className="m-0 text-xs font-mono text-muted-foreground mt-1">
                                 {selectedMapLocation.lat.toFixed(4)}, {selectedMapLocation.lng.toFixed(4)}
                             </p>
