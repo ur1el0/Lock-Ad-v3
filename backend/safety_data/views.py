@@ -9,9 +9,9 @@ from django.http import FileResponse, Http404
 from PIL import Image, UnidentifiedImageError
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
-from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
+from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
 
 from safety_data.ai_service import get_travel_advisory
@@ -78,10 +78,6 @@ class IncidentImageUploadThrottle(UserRateThrottle):
         if request.method != 'POST' or not request.data.get('image'):
             return True
         return super().allow_request(request, view)
-
-
-class GeminiAdvisoryAnonThrottle(AnonRateThrottle):
-    scope = 'gemini_advisory_anon'
 
 
 class GeminiAdvisoryUserThrottle(UserRateThrottle):
@@ -266,8 +262,8 @@ def get_weather(request):
         )
 
 @api_view(['POST'])
-@permission_classes([AllowAny])
-@throttle_classes([GeminiAdvisoryAnonThrottle, GeminiAdvisoryUserThrottle])
+@permission_classes([IsAuthenticated])
+@throttle_classes([GeminiAdvisoryUserThrottle])
 def generate_advisory(request):
     serializer = TravelAdvisoryRequestSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)

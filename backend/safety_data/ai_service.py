@@ -45,9 +45,9 @@ def get_travel_advisory(distance, duration, weather_code, temperature):
             "Give a cautious, practical advisory in two short sentences without Markdown."
         )
 
-        # 4. Call the Free Tier Flash Model
+        # 4. Call the configured Gemini model
         response = client.models.generate_content(
-            model='gemini-3.8-flash',
+            model=getattr(settings, 'GEMINI_MODEL', 'gemini-3.8-flash'),
             contents=prompt,
         )
 
@@ -121,7 +121,7 @@ def analyze_incident_image(image_file, incident_type: str, description: str = ""
             )
 
             response = client.models.generate_content(
-                model='gemini-3.8-flash',
+                model=getattr(settings, 'GEMINI_MODEL', 'gemini-3.8-flash'),
                 contents=[pil_image, prompt],
             )
 

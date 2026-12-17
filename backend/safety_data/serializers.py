@@ -1,8 +1,10 @@
+import io
 import warnings
 from decimal import Decimal
 from uuid import uuid4
 
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
+from django.core.files.base import ContentFile
 from django.urls import reverse as django_reverse
 from rest_framework import serializers
 
@@ -80,6 +82,7 @@ class IncidentReportSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError('Image must be 5 MB or smaller.')
 
         image_format = None
+        sanitized_bytes = None
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter('error', Image.DecompressionBombWarning)
@@ -94,6 +97,20 @@ class IncidentReportSerializer(serializers.ModelSerializer):
                         )
                     image_format = image.format
                     image.verify()
+
+                image_file.seek(0)
+                with Image.open(image_file) as image:
+                    transposed = ImageOps.exif_transpose(image)
+                    if image_format == 'JPEG':
+                        clean_image = transposed.convert('RGB')
+                    elif transposed.mode in {'RGBA', 'LA'}:
+                        clean_image = transposed.convert('RGBA')
+                    else:
+                        clean_image = transposed.convert('RGB')
+
+                    buffer = io.BytesIO()
+                    clean_image.save(buffer, format=image_format)
+                    sanitized_bytes = buffer.getvalue()
         except serializers.ValidationError:
             raise
         except (Image.DecompressionBombError, Image.DecompressionBombWarning,
@@ -102,8 +119,8 @@ class IncidentReportSerializer(serializers.ModelSerializer):
         finally:
             image_file.seek(0)
 
-        image_file.name = f"{uuid4().hex}.{INCIDENT_IMAGE_EXTENSIONS[image_format]}"
-        return image_file
+        filename = f"{uuid4().hex}.{INCIDENT_IMAGE_EXTENSIONS[image_format]}"
+        return ContentFile(sanitized_bytes, name=filename)
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
