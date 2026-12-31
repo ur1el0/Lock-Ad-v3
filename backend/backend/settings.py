@@ -46,6 +46,7 @@ if not SECRET_KEY or (
 
 OPENROUTESERVICE_API_KEY = os.getenv("OPENROUTESERVICE_API_KEY", "")
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
 
 
 def csv_setting(name, default):
@@ -209,6 +210,7 @@ REST_FRAMEWORK = {
         'incident_image_upload': '10/day',
         'gemini_advisory_anon': '20/hour',
         'gemini_advisory_user': '100/day',
+        'nominatim_geocode': '60/hour',
     },
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 50,

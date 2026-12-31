@@ -1,31 +1,33 @@
-from rest_framework import viewsets, permissions
-from rest_framework.permissions import IsAuthenticated
+from django.db import transaction
+from rest_framework import permissions, viewsets
+from rest_framework.exceptions import ValidationError
 from .models import EmergencyContact
 from .serializers import EmergencyContactSerializer
 
+MAX_EMERGENCY_CONTACTS_PER_USER = 3
+
+
 class EmergencyContactViewSet(viewsets.ModelViewSet):
     serializer_class = EmergencyContactSerializer
-
-    def get_permissions(self):
-        """
-        Require IsAdminUser for destructive actions.
-        Standard users can only list, retrieve, or create.
-        """
-        if self.action in ['update', 'partial_update', 'destroy']:
-            self.permission_classes = [permissions.IsAdminUser]
-        else:
-            permission_classes = [permissions.IsAuthenticated]
-        return [permission() for permission in permission_classes]
+    permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
         """
         Queryset Isolation:
-        Moderators see all contacts. Users can only see their own.
+        Moderators see all contacts. Users can only see, update, or delete their own.
         """
         user = self.request.user
         if user.is_staff:
-            return EmergencyContact.objects.all()
-        return EmergencyContact.objects.filter(user=user)
+            return EmergencyContact.objects.all().order_by('-created_at')
+        return EmergencyContact.objects.filter(user=user).order_by('-created_at')
 
     def perform_create(self, serializer):
-        serializer.save(user=self.request.user)
+        with transaction.atomic():
+            if (
+                EmergencyContact.objects.filter(user=self.request.user).count()
+                >= MAX_EMERGENCY_CONTACTS_PER_USER
+            ):
+                raise ValidationError({
+                    'detail': f'You can save at most {MAX_EMERGENCY_CONTACTS_PER_USER} emergency contacts.'
+                })
+            serializer.save(user=self.request.user)

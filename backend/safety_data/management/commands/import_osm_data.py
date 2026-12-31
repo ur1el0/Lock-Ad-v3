@@ -24,12 +24,13 @@ class Command(BaseCommand):
         query = f"""
         [out:json][timeout:25];
         (
-          node["amenity"="hospital"]({bbox});
-          node["amenity"="clinic"]({bbox});
-          node["amenity"="police"]({bbox});
-          node["highway"="street_lamp"]({bbox});
-          node["man_made"="surveillance"]({bbox});
-          node["camera:mount"]({bbox});
+          nwr["amenity"="hospital"]({bbox});
+          nwr["amenity"="clinic"]({bbox});
+          nwr["amenity"="police"]({bbox});
+          nwr["amenity"="townhall"]({bbox});
+          nwr["highway"="street_lamp"]({bbox});
+          nwr["man_made"="surveillance"]({bbox});
+          nwr["camera:mount"]({bbox});
         );
         out center;
         """
@@ -60,14 +61,20 @@ class Command(BaseCommand):
         signals_to_create = []
 
         for element in elements:
-            if element['type'] != 'node':
+            elem_type = element.get('type')
+            if elem_type == 'node':
+                lat = element.get('lat')
+                lon = element.get('lon')
+            elif elem_type in ('way', 'relation'):
+                center = element.get('center') or {}
+                lat = center.get('lat')
+                lon = center.get('lon')
+            else:
                 continue
 
-            lat = element.get('lat')
-            lon = element.get('lon')
             tags = element.get('tags', {})
 
-            if not lat or not lon:
+            if lat is None or lon is None:
                 continue
 
             # Determine signal type
@@ -82,6 +89,10 @@ class Command(BaseCommand):
                 signal_type = 'POLICE'
                 if not name:
                     name = 'OSM Police Station'
+            elif tags.get('amenity') == 'townhall':
+                signal_type = 'POLICE'
+                if not name:
+                    name = 'OSM Barangay / City Hall'
             elif tags.get('highway') == 'street_lamp':
                 signal_type = 'LIGHT'
                 if not name:

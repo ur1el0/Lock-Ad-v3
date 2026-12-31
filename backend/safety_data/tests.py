@@ -237,11 +237,67 @@ class SafetyAPITestCase(TestCase):
             'min_lat': '14.0', 'max_lat': '15.0',
             'min_lng': '120.0', 'max_lng': '121.0'
         })
-        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        items = response.data['results'] if isinstance(response.data, dict) else response.data
+        self.assertEqual(len(items), 1)
 
         # Bounding box NOT containing the signal
         response_empty = self.client.get(url, {
             'min_lat': '15.0', 'max_lat': '16.0',
             'min_lng': '120.0', 'max_lng': '121.0'
         })
-        self.assertEqual(len(response_empty.data), 0)
+        self.assertEqual(response_empty.status_code, status.HTTP_200_OK)
+        empty_items = response_empty.data['results'] if isinstance(response_empty.data, dict) else response_empty.data
+        self.assertEqual(len(empty_items), 0)
+
+    def test_invalid_bounding_box_returns_400_instead_of_500(self):
+        self.client.force_authenticate(user=self.user)
+        for endpoint in ('signal-list', 'incident-list'):
+            url = reverse(endpoint)
+            malformed = self.client.get(url, {
+                'min_lat': 'not-a-number', 'max_lat': '15.0',
+                'min_lng': '120.0', 'max_lng': '121.0',
+            })
+            self.assertEqual(malformed.status_code, status.HTTP_400_BAD_REQUEST)
+
+            partial = self.client.get(url, {'min_lat': '14.0'})
+            self.assertEqual(partial.status_code, status.HTTP_400_BAD_REQUEST)
+
+            inverted = self.client.get(url, {
+                'min_lat': '15.0', 'max_lat': '14.0',
+                'min_lng': '120.0', 'max_lng': '121.0',
+            })
+            self.assertEqual(inverted.status_code, status.HTTP_400_BAD_REQUEST)
+
+            out_of_bounds = self.client.get(url, {
+                'min_lat': '-95.0', 'max_lat': '15.0',
+                'min_lng': '120.0', 'max_lng': '121.0',
+            })
+            self.assertEqual(out_of_bounds.status_code, status.HTTP_400_BAD_REQUEST)
+
+            non_finite = self.client.get(url, {
+                'min_lat': 'NaN', 'max_lat': '15.0',
+                'min_lng': '120.0', 'max_lng': '121.0',
+            })
+            self.assertEqual(non_finite.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_marker_endpoint_supports_page_size_up_to_500(self):
+        SafetySignal.objects.bulk_create([
+            SafetySignal(
+                source='OSM',
+                signal_type='LIGHT',
+                name=f'Lamp {idx}',
+                latitude='13.9414',
+                longitude='121.6236',
+            )
+            for idx in range(60)
+        ])
+        self.client.force_authenticate(user=self.user)
+        url = reverse('signal-list')
+        response = self.client.get(url, {
+            'min_lat': '13.9', 'max_lat': '14.0',
+            'min_lng': '121.6', 'max_lng': '121.7',
+            'page_size': '500',
+        })
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data['results']), 60)

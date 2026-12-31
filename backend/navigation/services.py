@@ -13,7 +13,8 @@ from .scoring import (
 )
 
 logger = logging.getLogger(__name__)
-INCIDENT_AVOIDANCE_BUFFER_DEGREES = 0.0001
+# Aligned with scoring.INCIDENT_ROUTE_DISTANCE_METERS (100m ≈ 0.0009 deg; use ~0.001 deg ≈ 111m radius)
+INCIDENT_AVOIDANCE_BUFFER_DEGREES = 0.001
 
 
 class RoutingConfigurationError(Exception):

@@ -126,6 +126,21 @@ class AuthenticationTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['id'], user.id)
+        self.assertEqual(response.data['role'], 'RESIDENT')
+
+    def test_me_returns_moderator_role_for_staff(self):
+        staff = User.objects.create_user(
+            username='mod',
+            email='mod@example.com',
+            password=self.password,
+            is_staff=True,
+        )
+        self.client.force_login(staff)
+        response = self.client.get(reverse('auth-me'))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(response.data['is_staff'])
+        self.assertEqual(response.data['role'], 'MODERATOR')
 
     def test_me_rejects_anonymous_user(self):
         response = self.client.get(reverse('auth-me'))

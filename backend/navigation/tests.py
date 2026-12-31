@@ -104,20 +104,102 @@ class SavedRouteSecurityTests(APITestCase):
         # User A should successfully see their 1 route
         self.assertEqual(len(data_a), 1)
 
-    def test_rbac_prevents_destructive_actions(self):
-        """Test ADR-002: Only IsAdminUser can execute DELETE."""
+    def test_owner_and_admin_can_delete_route_but_other_users_cannot(self):
+        """Owners manage their own saved routes; other users are isolated."""
         detail_url = f"{self.url}{self.route_a.id}/"
-        
-        # User A tries to delete their OWN route
+
+        # User B cannot delete User A's route (hidden by queryset isolation)
+        self.client.force_authenticate(user=self.user_b)
+        other_response = self.client.delete(detail_url)
+        self.assertEqual(other_response.status_code, status.HTTP_404_NOT_FOUND)
+
+        # User A can delete their OWN route
         self.client.force_authenticate(user=self.user_a)
-        response = self.client.delete(detail_url)
-        
-        # Blocked by the ViewSet's `IsAdminUser` permission guard
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
-        
-        # Admin attempts the same deletion
+        owner_response = self.client.delete(detail_url)
+        self.assertEqual(owner_response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(SavedRoute.objects.filter(pk=self.route_a.id).exists())
+
+        # Admin can also delete another user's route
+        route_admin_test = SavedRoute.objects.create(
+            user=self.user_a,
+            name="Market Run",
+            origin_lat=13.9414, origin_lng=121.6236,
+            dest_lat=13.9442, dest_lng=121.6179,
+        )
         self.client.force_authenticate(user=self.admin)
-        admin_response = self.client.delete(detail_url)
-        
-        # Admin is allowed to delete
+        admin_response = self.client.delete(f"{self.url}{route_admin_test.id}/")
         self.assertEqual(admin_response.status_code, status.HTTP_204_NO_CONTENT)
+
+
+class AvoidanceAndGeocodeTests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username='geo_user', password='password123')
+        self.client.force_authenticate(user=self.user)
+
+    def test_avoidance_buffer_matches_scoring_penalty_zone(self):
+        from navigation.scoring import INCIDENT_ROUTE_DISTANCE_METERS
+        from navigation.services import INCIDENT_AVOIDANCE_BUFFER_DEGREES
+
+        approx_buffer_meters = INCIDENT_AVOIDANCE_BUFFER_DEGREES * 111_320
+        self.assertGreaterEqual(approx_buffer_meters, INCIDENT_ROUTE_DISTANCE_METERS)
+
+    def test_geocode_validates_query_length(self):
+        response = self.client.get(reverse('navigation-geocode'), {'q': 'a'})
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_reverse_geocode_validates_coordinates(self):
+        bad_lat = self.client.get(reverse('navigation-reverse-geocode'), {'lat': 'abc', 'lng': '121.62'})
+        self.assertEqual(bad_lat.status_code, status.HTTP_400_BAD_REQUEST)
+
+        out_of_range = self.client.get(reverse('navigation-reverse-geocode'), {'lat': '95', 'lng': '121.62'})
+        self.assertEqual(out_of_range.status_code, status.HTTP_400_BAD_REQUEST)
+
+    @patch('navigation.views.requests.get')
+    def test_geocode_returns_ph_biased_results_and_caches(self, mock_get):
+        from django.core.cache import cache
+        cache.clear()
+        mock_get.return_value.json.return_value = [
+            {
+                'display_name': 'Quezon Avenue, Lucena City, Philippines',
+                'lat': '13.9414',
+                'lon': '121.6236',
+                'type': 'primary',
+            }
+        ]
+        mock_get.return_value.raise_for_status.return_value = None
+
+        url = reverse('navigation-geocode')
+        resp1 = self.client.get(url, {'q': 'Lucena Quezon Ave'})
+        resp2 = self.client.get(url, {'q': 'Lucena Quezon Ave'})
+
+        self.assertEqual(resp1.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp2.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(resp1.data['results']), 1)
+        self.assertEqual(mock_get.call_count, 1)
+        self.assertEqual(mock_get.call_args.kwargs['params']['countrycodes'], 'ph')
+
+    @patch('navigation.views.requests.get')
+    def test_reverse_geocode_returns_short_street_and_handles_offline(self, mock_get):
+        from django.core.cache import cache
+        import requests
+        cache.clear()
+
+        mock_get.return_value.json.return_value = {
+            'display_name': 'Quezon Avenue, Barangay 1, Lucena City, Quezon, Philippines',
+            'address': {
+                'road': 'Quezon Avenue',
+                'suburb': 'Barangay 1',
+                'city': 'Lucena City',
+            },
+        }
+        mock_get.return_value.raise_for_status.return_value = None
+
+        url = reverse('navigation-reverse-geocode')
+        resp = self.client.get(url, {'lat': '13.9414', 'lng': '121.6236'})
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data['display_name'], 'Quezon Avenue, Barangay 1, Lucena City')
+
+        mock_get.side_effect = requests.ConnectionError('offline')
+        offline = self.client.get(url, {'lat': '14.5995', 'lng': '120.9842'})
+        self.assertEqual(offline.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+        self.assertTrue(offline.data['degraded'])

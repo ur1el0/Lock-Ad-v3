@@ -7,10 +7,15 @@ User = get_user_model()
 
 
 class UserSerializer(serializers.ModelSerializer):
+    role = serializers.SerializerMethodField()
+
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'is_staff']
+        fields = ['id', 'username', 'email', 'is_staff', 'role']
         read_only_fields = fields
+
+    def get_role(self, obj):
+        return 'MODERATOR' if obj.is_staff else 'RESIDENT'
 
 
 class RegisterSerializer(serializers.Serializer):
