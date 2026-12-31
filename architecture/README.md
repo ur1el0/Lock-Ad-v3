@@ -11,20 +11,23 @@ graph TD
     subgraph Client ["Frontend (React + Vite)"]
         UI["User Interface (Pages/Forms)"]
         AuthCtx["Auth Context (Session / CSRF)"]
-        Map["Map Engine (Planned)"]
+        Map["Map Engine"]
     end
 
     subgraph Server ["Backend (Django + DRF)"]
         CoreApp["core (Health Check)"]
         AccApp["accounts (User Auth & Session)"]
         NavApp["navigation (ORS Router & Serializers)"]
-        SafApp["safety (Planned Incident & Dataset Engine)"]
+        SafApp["safety_data (Reports, Moderation & Signals)"]
     end
 
     subgraph Data ["Storage & Third Party APIs"]
         DB[(SQLite / PostgreSQL)]
+        Redis[(Redis Cache, Channels & Celery Broker)]
+        Worker["Celery Image Analysis Worker"]
+        Beat["Celery Beat Maintenance Scheduler"]
         ORS[OpenRouteService API]
-        OSM[OpenStreetMap / Overpass API]
+        Gemini[Google Gemini API]
     end
 
     UI -->|API Requests| CoreApp
@@ -33,7 +36,13 @@ graph TD
     
     AccApp -->|Query/Update| DB
     NavApp -->|Fetch Geometry| ORS
-    SafApp -->|Ingest Safety Data| OSM
+    SafApp -->|Read Reports & Signals| DB
+    SafApp -->|Queue Photo Review| Redis
+    Redis -->|Deliver Tasks| Worker
+    Worker -->|Load Report & Save Analysis| DB
+    Worker -->|Summarize Evidence| Gemini
+    SafApp -->|Approved Incident Events| Redis
+    Beat -->|Schedule Recovery & Cleanup| Redis
 ```
 
 ---

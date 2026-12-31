@@ -46,14 +46,21 @@ Optional/current:
 ```txt
 DJANGO_DEBUG=True
 DJANGO_ALLOWED_HOSTS=127.0.0.1,localhost
+DJANGO_CSRF_TRUSTED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:5175,http://127.0.0.1:5175
+DJANGO_CORS_ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:5175,http://127.0.0.1:5175
+DJANGO_TRUST_X_FORWARDED_PROTO=False
+INCIDENT_IMAGE_RETENTION_DAYS=
 OPENROUTESERVICE_API_KEY=
 GEMINI_API_KEY=
+# Optional broker override; by default Redis uses REDIS_HOST (localhost locally,
+# redis in Docker Compose).
+# CELERY_BROKER_URL=redis://localhost:6379/2
 ```
 
 Do not commit real secrets.
-For Docker Compose, also copy the repository root `.env.example` to `.env` and set a strong `POSTGRES_PASSWORD`. Compose reads database settings from that root file; the Django provider keys remain in `backend/.env`. Compose overrides `DJANGO_DEBUG` to `False` and publishes the backend on port 8004.
+For Docker Compose, use the same `backend/.env` file for Django and PostgreSQL. From the repository root, copy `backend/.env.example` to `backend/.env` if it does not exist, set a strong `POSTGRES_PASSWORD`, and start the stack with `docker compose --env-file backend/.env up -d --build`. Single-quote values containing `$` so Compose passes them literally. Compose overrides `DJANGO_DEBUG` to `False` and binds the backend to loopback on port 8004.
 
-Set `DJANGO_SECRET_KEY` in `backend/.env` to a unique random value before starting Compose; Django refuses to start in non-debug mode with an empty or template placeholder key. Compose uses HTTP by default for local development, so its root example sets `DJANGO_SECURE_COOKIES=False`. Set it to `True` when the app is served over HTTPS so session and CSRF cookies are sent only over TLS.
+Set `DJANGO_SECRET_KEY` in `backend/.env` to a unique random value before starting Compose; Django refuses to start in non-debug mode with an empty or template placeholder key. Compose uses HTTP by default for local development, so the example sets `DJANGO_SECURE_COOKIES=False`. Set it to `True` when the app is served over HTTPS so session and CSRF cookies are sent only over TLS.
 
 An existing `postgres_data` volume keeps the database role and password it was initialized with; changing the Compose environment does not rotate credentials in that volume. Set matching credentials or rotate the database role before changing the configured password. Keep the volume during this transition; deleting it removes the database.
 
@@ -95,9 +102,14 @@ POST /api/navigation/routes/preview/
 
 Safety-data notes:
 
-- Incident photos accept JPEG, PNG, or WebP up to 5 MB and 20 megapixels. Original file bytes are retained for evidence review under a random storage name; image access requires staff authorization, and deleting a report schedules its image for deletion.
+- Incident photos accept JPEG, PNG, or WebP up to 5 MB and 20 megapixels. Original file bytes are retained for evidence review under a random storage name; image access requires staff authorization. Report deletion queues its image for cleanup, and the configured retention job queues images from old closed reports. Failed media deletions remain queued for retry.
 - When a photo is attached, both the photo and report description are sent to Gemini for a moderator-only review aid. The AI does not approve reports.
+- Photo analysis is queued through Celery after the incident record commits. Staff see the analysis lifecycle and can manually review when analysis fails. The moderator queue refreshes while work is pending. Compose starts the worker; local development needs a Redis broker and `celery -A backend worker --loglevel=info` from `backend/`. Run one `celery -A backend beat --loglevel=info` process for scheduled stale-analysis recovery and media-deletion retries. Production Compose starts one Beat instance.
+- Incident reports do not publish a confidence score because the system has no calibrated incident-confidence calculation. A legacy database field remains hidden from the API.
 - `POST /api/safety/advisory/` validates numeric weather and trip inputs and is rate-limited to 20 requests/hour for anonymous clients and 100/day for authenticated users.
+
+See [Operations and Production Readiness](OPERATIONS.md) for TLS, worker,
+backup, restore, and media-retention guidance.
 
 ## Authentication flow
 
