@@ -10,7 +10,7 @@ __pycache__
 # Keep the root agent guidance files local.
 AGENTS.md
 CLAUDE.md
-context
+/context/
 *.sqlite
 
 .vscode/
