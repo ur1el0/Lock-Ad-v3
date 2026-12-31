@@ -1,137 +1,194 @@
 import { useState } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
+import { useNavigate, useLocation, Link } from 'react-router-dom'
+import { AlertCircle, ArrowRight, CheckCircle2, Eye, EyeOff } from 'lucide-react'
 import { APIError } from '../api/client'
 import { useAuth } from '../hooks/useAuth'
-import { User, Lock, AlertCircle, ArrowRight } from 'lucide-react'
 import { GuestAuthLayout } from '../components/GuestAuthLayout'
 
 export function LoginPage() {
+    const location = useLocation()
     const [formData, setFormData] = useState({
         username: '',
         password: '',
     })
+    const [showPassword, setShowPassword] = useState(false)
     const [errorMessage, setErrorMessage] = useState('')
+    const [fieldErrors, setFieldErrors] = useState({})
+    const [dismissedBanner, setDismissedBanner] = useState(false)
     const [isSubmitting, setIsSubmitting] = useState(false)
-    
+
+    const successMessage = !dismissedBanner ? location.state?.successMessage : ''
     const { login } = useAuth()
     const navigate = useNavigate()
 
     function handleChange(event) {
         const { name, value } = event.target
-        setFormData((current) => ({
-            ...current,
-            [name]: value,
-        }))
+        setFormData((current) => ({ ...current, [name]: value }))
+        setErrorMessage('')
+        setFieldErrors((current) => {
+            if (!current[name]) return current
+            const next = { ...current }
+            delete next[name]
+            return next
+        })
     }
 
     async function handleSubmit(event) {
         event.preventDefault()
+        setDismissedBanner(true)
         setErrorMessage('')
+        setFieldErrors({})
         setIsSubmitting(true)
 
         try {
             await login(formData)
             navigate('/', { replace: true })
-        } catch(error) {
+        } catch (error) {
             if (error instanceof APIError) {
                 setErrorMessage(error.message)
+                setFieldErrors(error.fieldErrors || {})
             } else {
-                setErrorMessage('We couldn’t complete your request. Check your connection and try again.')
+                setErrorMessage('Could not reach Lock-Ad. Check your connection and try again.')
             }
         } finally {
             setIsSubmitting(false)
         }
     }
 
-  return (
-    <GuestAuthLayout>
-      <header className="mb-7">
-        <div className="mb-5 inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700">
-          <span className="h-2 w-2 rounded-full bg-slate-500" aria-hidden="true" />
-          Returning member
-        </div>
-        <div className="mb-4 grid h-11 w-11 place-items-center rounded-xl bg-slate-100 text-primary">
-          <User className="h-5 w-5" aria-hidden="true" />
-        </div>
-        <h1 className="m-0 text-2xl font-bold tracking-tight text-foreground sm:text-[1.75rem]">Welcome back</h1>
-        <p className="mb-0 mt-2 text-sm leading-6 text-muted-foreground">Log in to continue to your routes and reports.</p>
-      </header>
+    return (
+        <GuestAuthLayout>
+            <header className="mb-6">
+                <p className="m-0 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">
+                    Sign in
+                </p>
+                <h1
+                    className="mb-0 mt-1.5 text-[1.75rem] font-semibold leading-tight tracking-[-0.02em] text-foreground"
+                    style={{ fontFamily: 'var(--font-display)' }}
+                >
+                    Open your safety map
+                </h1>
+                <p className="mb-0 mt-1.5 text-sm leading-5 text-muted-foreground">
+                    Access saved walking corridors, approved hazards, and emergency contacts.
+                </p>
+            </header>
 
-      <form onSubmit={handleSubmit} className="space-y-5">
-        {errorMessage && (
-          <div
-            className="flex items-start gap-2.5 rounded-xl border border-destructive/20 bg-destructive/5 p-3.5 text-destructive motion-safe:animate-in motion-safe:slide-in-from-top-2"
-            role="alert"
-            aria-live="polite"
-          >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <p className="m-0 text-sm font-medium leading-5">{errorMessage}</p>
-          </div>
-        )}
+            <form onSubmit={handleSubmit} className="space-y-4" noValidate={false}>
+                {successMessage && (
+                    <div
+                        className="lockad-slide-down flex items-start gap-2.5 border border-emerald-700/30 bg-emerald-50 px-3.5 py-2.5 text-emerald-900"
+                        role="status"
+                        aria-live="polite"
+                    >
+                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+                        <p className="m-0 text-sm font-medium leading-5">{successMessage}</p>
+                    </div>
+                )}
 
-        <div>
-          <label htmlFor="username" className="mb-2 block text-sm font-semibold text-slate-700">Username</label>
-          <div className="relative">
-            <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
-            <input
-              id="username"
-              name="username"
-              type="text"
-              autoComplete="username"
-              value={formData.username}
-              onChange={handleChange}
-              required
-              disabled={isSubmitting}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-3 pl-10 pr-4 text-sm text-foreground placeholder:text-slate-400 transition focus:border-emerald-700 focus:bg-white focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-700/10 disabled:opacity-60"
-              placeholder="Enter your username"
-            />
-          </div>
-        </div>
+                {errorMessage && (
+                    <div
+                        className="lockad-slide-down flex items-start gap-2.5 border border-destructive/30 bg-red-50 px-3.5 py-2.5 text-destructive"
+                        role="alert"
+                        aria-live="polite"
+                    >
+                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                        <p className="m-0 text-sm font-medium leading-5">{errorMessage}</p>
+                    </div>
+                )}
 
-        <div>
-          <label htmlFor="password" className="mb-2 block text-sm font-semibold text-slate-700">Password</label>
-          <div className="relative">
-            <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
-            <input
-              id="password"
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              value={formData.password}
-              onChange={handleChange}
-              required
-              disabled={isSubmitting}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-3 pl-10 pr-4 text-sm text-foreground placeholder:text-slate-400 transition focus:border-emerald-700 focus:bg-white focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-700/10 disabled:opacity-60"
-              placeholder="Enter your password"
-            />
-          </div>
-        </div>
+                <div>
+                    <label htmlFor="login-username" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.08em] text-foreground">
+                        Username
+                    </label>
+                    <input
+                        id="login-username"
+                        name="username"
+                        type="text"
+                        autoComplete="username"
+                        value={formData.username}
+                        onChange={handleChange}
+                        required
+                        disabled={isSubmitting}
+                        aria-invalid={Boolean(fieldErrors.username)}
+                        aria-describedby={fieldErrors.username ? 'login-username-error' : undefined}
+                        className={`w-full rounded-md border bg-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/70 transition focus:bg-card focus:outline-none focus:ring-2 focus:ring-ring/25 disabled:opacity-60 ${
+                            fieldErrors.username ? 'border-destructive' : 'border-input focus:border-primary'
+                        }`}
+                        placeholder="e.g. juan.delacruz"
+                    />
+                    {fieldErrors.username && (
+                        <p id="login-username-error" className="mb-0 mt-1 text-xs font-medium text-destructive">
+                            {fieldErrors.username[0]}
+                        </p>
+                    )}
+                </div>
 
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          aria-busy={isSubmitting}
-          className="group mt-1 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground shadow-sm transition hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 disabled:cursor-wait disabled:opacity-60"
-        >
-          {isSubmitting ? (
-            <>
-              <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/35 border-t-white" aria-hidden="true" />
-              Logging in…
-            </>
-          ) : (
-            <>
-              Log in <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
-            </>
-          )}
-        </button>
-      </form>
+                <div>
+                    <label htmlFor="login-password" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.08em] text-foreground">
+                        Password
+                    </label>
+                    <div className="relative">
+                        <input
+                            id="login-password"
+                            name="password"
+                            type={showPassword ? 'text' : 'password'}
+                            autoComplete="current-password"
+                            value={formData.password}
+                            onChange={handleChange}
+                            required
+                            disabled={isSubmitting}
+                            aria-invalid={Boolean(fieldErrors.password)}
+                            aria-describedby={fieldErrors.password ? 'login-password-error' : undefined}
+                            className={`w-full rounded-md border bg-background py-2.5 pl-3.5 pr-11 text-sm text-foreground placeholder:text-muted-foreground/70 transition focus:bg-card focus:outline-none focus:ring-2 focus:ring-ring/25 disabled:opacity-60 ${
+                                fieldErrors.password ? 'border-destructive' : 'border-input focus:border-primary'
+                            }`}
+                            placeholder="Enter your password"
+                        />
+                        <button
+                            type="button"
+                            onClick={() => setShowPassword((visible) => !visible)}
+                            aria-label={showPassword ? 'Hide password' : 'Show password'}
+                            aria-pressed={showPassword}
+                            className="absolute right-2 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                        >
+                            {showPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+                        </button>
+                    </div>
+                    {fieldErrors.password && (
+                        <p id="login-password-error" className="mb-0 mt-1 text-xs font-medium text-destructive">
+                            {fieldErrors.password[0]}
+                        </p>
+                    )}
+                </div>
 
-      <p className="mb-0 mt-7 text-center text-sm text-muted-foreground">
-        New to Lock-Ad?{' '}
-        <Link to="/register" className="rounded-sm font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">
-          Create an account
-        </Link>
-      </p>
-    </GuestAuthLayout>
-  )
+                <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    aria-busy={isSubmitting}
+                    className="group mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-[#1f473e] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-wait disabled:opacity-60"
+                >
+                    {isSubmitting ? (
+                        <>
+                            <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/35 border-t-white" aria-hidden="true" />
+                            Signing in…
+                        </>
+                    ) : (
+                        <>
+                            Sign in
+                            <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                        </>
+                    )}
+                </button>
+            </form>
+
+            <p className="mb-0 mt-6 border-t border-border pt-4 text-center text-sm text-muted-foreground">
+                No account yet?{' '}
+                <Link
+                    to="/register"
+                    className="font-semibold text-primary underline decoration-primary/40 underline-offset-4 transition hover:decoration-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                    Create resident account
+                </Link>
+            </p>
+        </GuestAuthLayout>
+    )
 }

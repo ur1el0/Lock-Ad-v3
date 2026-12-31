@@ -42,18 +42,18 @@ export function ReportModal({ lat, lng, onClose, onSuccess }) {
     };
 
     return (
-        <div className="fixed inset-0 overflow-y-auto bg-black/60 backdrop-blur-sm z-[9999] flex justify-center items-start sm:items-center p-4 animate-in fade-in duration-200" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-            <div className="my-auto max-h-[calc(100dvh-2rem)] overflow-y-auto bg-background border border-border p-6 rounded-2xl w-full max-w-sm shadow-2xl flex flex-col gap-5 animate-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 overflow-y-auto bg-black/50 backdrop-blur-sm z-[9999] flex justify-center items-start sm:items-center p-4 lockad-fade-in" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+            <div className="my-auto max-h-[calc(100dvh-2rem)] overflow-y-auto bg-card border border-border p-6 rounded-2xl w-full max-w-sm shadow-2xl flex flex-col gap-5 lockad-scale-in">
                 
                 <div className="border-b border-border pb-3">
-                    <h2 id="modal-title" className="m-0 text-xl font-extrabold text-foreground tracking-tight">Report an incident</h2>
+                    <h2 id="modal-title" className="m-0 text-xl font-bold text-foreground tracking-tight">Report an incident</h2>
                     <p className="m-0 mt-1 text-xs font-medium text-muted-foreground">
-                        Location: <span className="font-mono bg-muted px-1.5 py-0.5 rounded text-foreground">{lat.toFixed(4)}, {lng.toFixed(4)}</span>
+                        Location: <span className="font-mono bg-muted px-1.5 py-0.5 rounded text-foreground">{lat.toFixed(6)}, {lng.toFixed(6)}</span>
                     </p>
                 </div>
                 
                 {error && (
-                    <div role="alert" className="bg-destructive/10 border border-destructive/20 text-destructive text-sm font-semibold p-3 rounded-xl animate-in slide-in-from-top-2">
+                    <div role="alert" className="bg-red-50 border border-destructive/25 text-destructive text-sm font-semibold p-3 rounded-xl lockad-slide-down">
                         {error}
                     </div>
                 )}

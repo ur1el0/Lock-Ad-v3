@@ -1,14 +1,15 @@
-import { Navigate } from "react-router-dom";
-import { useAuth } from "../hooks/useAuth";
+import { Navigate } from 'react-router-dom'
+import { useAuth } from '../hooks/useAuth'
+import { LoadingScreen } from './GuestAuthLayout'
 
 export function GuestOnlyRoute({ children }) {
-    const {isLoading, isAuthenticated } = useAuth()
+    const { isLoading, isAuthenticated } = useAuth()
 
-    if(isLoading){
-        return <p>Loading...</p>
+    if (isLoading) {
+        return <LoadingScreen label="Opening Lock-Ad…" />
     }
 
-    if(isAuthenticated) {
+    if (isAuthenticated) {
         return <Navigate to="/" replace />
     }
 

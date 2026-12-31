@@ -1,5 +1,5 @@
 import { client } from './client';
-import { getCsrfToken } from './auth'
+import { getCsrfToken } from './auth';
 
 export async function fetchSafetySignals({ min_lat, max_lat, min_lng, max_lng }) {
     const params = new URLSearchParams({
@@ -7,6 +7,7 @@ export async function fetchSafetySignals({ min_lat, max_lat, min_lng, max_lng })
         max_lat,
         min_lng,
         max_lng,
+        page_size: '500',
     });
     return client(`/api/safety/signals/?${params.toString()}`);
 }
@@ -17,12 +18,13 @@ export async function fetchIncidents({ min_lat, max_lat, min_lng, max_lng }) {
         max_lat,
         min_lng,
         max_lng,
+        page_size: '500',
     });
     return client(`/api/safety/incidents/?${params.toString()}`);
 }
 
 export async function getAllIncidentReports() {
-    return client('/api/safety/incidents/')
+    return client('/api/safety/incidents/?page_size=200');
 }
 
 export async function createIncident(data) {
@@ -32,38 +34,38 @@ export async function createIncident(data) {
         body: data,
         headers: {
             'X-CSRFToken': csrfToken,
-        }
+        },
     });
 }
-    
-export async function updateIncidentReport(id, data )   {
-    const csrfToken = await getCsrfToken()
+
+export async function updateIncidentReport(id, data) {
+    const csrfToken = await getCsrfToken();
     return client(`/api/safety/incidents/${id}/`, {
         method: 'PATCH',
         body: data,
         headers: {
             'X-CSRFToken': csrfToken,
-        }
-    })
+        },
+    });
 }
 
 export const getWeather = async (lat, lng) => {
     return await client(`/api/safety/weather/?lat=${lat}&lng=${lng}`);
-}
+};
 
 export const getAiAdvisory = async (routeData, weatherData) => {
-    const csrfToken = await getCsrfToken()
-    const data= {
-        distance: routeData?.distance_meters || 0,
-        duration: routeData?.duration_seconds || 0,
-        weather_code: weatherData?.weathercode || 0,
-        temperature: weatherData?.temperature || 0
-    }
+    const csrfToken = await getCsrfToken();
+    const data = {
+        distance: routeData?.distance_meters ?? routeData?.distance ?? 0,
+        duration: routeData?.duration_seconds ?? routeData?.duration ?? 0,
+        weather_code: weatherData?.weathercode ?? weatherData?.weather_code ?? 0,
+        temperature: weatherData?.temperature ?? 0,
+    };
     return await client('/api/safety/advisory/', {
         method: 'POST',
         body: data,
         headers: {
             'X-CSRFToken': csrfToken,
-        }
-    })
-}
+        },
+    });
+};

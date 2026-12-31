@@ -9,12 +9,12 @@ export async function getRoutePreview(origin, destination, profile = 'foot-walki
         body: {
             origin,
             destination,
-            profile
+            profile,
         },
         headers: {
-            'X-CSRFToken': csrfToken
-        }
-    })
+            'X-CSRFToken': csrfToken,
+        },
+    });
 }
 
 export async function getSavedRoutes() {
@@ -27,8 +27,8 @@ export async function createSavedRoute(data) {
         method: 'POST',
         body: data,
         headers: {
-            'X-CSRFToken': csrfToken
-        }
+            'X-CSRFToken': csrfToken,
+        },
     });
 }
 
@@ -37,7 +37,20 @@ export async function deleteSavedRoute(id) {
     return client(`/api/navigation/saved-routes/${id}/`, {
         method: 'DELETE',
         headers: {
-            'X-CSRFToken': csrfToken
-        }
+            'X-CSRFToken': csrfToken,
+        },
     });
+}
+
+export async function geocodeAddress(query) {
+    const params = new URLSearchParams({ q: query });
+    return client(`/api/navigation/geocode/?${params.toString()}`);
+}
+
+export async function reverseGeocode(lat, lng) {
+    const params = new URLSearchParams({
+        lat: Number(lat).toFixed(6),
+        lng: Number(lng).toFixed(6),
+    });
+    return client(`/api/navigation/reverse/?${params.toString()}`);
 }

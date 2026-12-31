@@ -1,9 +1,10 @@
 export class APIError extends Error {
-    constructor(message, status, data) {
+    constructor(message, status, data, fieldErrors = {}) {
         super(message);
         this.name = 'APIError';
         this.status = status;
         this.data = data;
+        this.fieldErrors = fieldErrors;
     }
 }
 
@@ -11,7 +12,7 @@ const HTTP_ERROR_MESSAGES = {
     403: 'This request was blocked. Refresh the page and try again.',
     404: 'We couldn’t find that item. Refresh the page and try again.',
     408: 'This request took too long. Try again.',
-    429: 'Please wait a moment before trying again.',
+    429: 'Too many requests. Wait a moment before trying again.',
 };
 
 const VALIDATION_MESSAGES = {
@@ -24,72 +25,147 @@ const VALIDATION_MESSAGES = {
     'Origin and destination cannot be the same point.': 'Choose different starting and destination coordinates.',
 };
 
-function formatFieldName(path) {
-    const field = path.join(' ').replaceAll('_', ' ');
-    if (field === 'password confirm') return 'Confirm password';
-    if (field === 'non field errors') return '';
-    return field.replace(/\b\w/g, character => character.toUpperCase());
+function translateMessage(value) {
+    const trimmed = value.trim();
+    return VALIDATION_MESSAGES[trimmed] ?? trimmed;
 }
 
-function collectErrorMessages(value, path = []) {
-    if (Array.isArray(value)) {
-        return value.flatMap(item => collectErrorMessages(item, path));
-    }
-
-    if (value && typeof value === 'object') {
-        return Object.entries(value).flatMap(([field, nested]) =>
-            collectErrorMessages(nested, [...path, field])
-        );
-    }
-
-    if (typeof value !== 'string' || !value.trim()) return [];
-
-    const field = formatFieldName(path);
-    const message = VALIDATION_MESSAGES[value.trim()] ?? value;
-    return [field ? `${field}: ${message}` : message];
+function formatFieldName(fieldKey) {
+    const label = fieldKey.replaceAll(/[._]/g, ' ').trim();
+    if (label === 'password confirm') return 'Confirm password';
+    if (label === 'non field errors' || label === 'detail') return '';
+    return label.replace(/\b\w/g, character => character.toUpperCase());
 }
 
-function getErrorMessage(status, path, data) {
+/**
+ * Parse DRF validation payloads ({ field: [msg, ...], non_field_errors: [...] })
+ * into a flat per-field map so forms can render inline errors next to inputs.
+ */
+export function extractFieldErrors(data) {
+    const fieldErrors = {};
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+        return fieldErrors;
+    }
+
+    const walk = (value, path = []) => {
+        if (Array.isArray(value)) {
+            const messages = value
+                .filter(item => typeof item === 'string' && item.trim())
+                .map(translateMessage);
+            if (messages.length && path.length) {
+                const key = path.join('.');
+                fieldErrors[key] = fieldErrors[key]
+                    ? [...fieldErrors[key], ...messages]
+                    : messages;
+            }
+            value
+                .filter(item => item && typeof item === 'object' && !Array.isArray(item))
+                .forEach(item => walk(item, path));
+            return;
+        }
+
+        if (value && typeof value === 'object') {
+            for (const [key, nested] of Object.entries(value)) {
+                walk(nested, [...path, key]);
+            }
+            return;
+        }
+
+        if (typeof value === 'string' && value.trim() && path.length) {
+            const key = path.join('.');
+            const msg = translateMessage(value);
+            fieldErrors[key] = fieldErrors[key]
+                ? [...fieldErrors[key], msg]
+                : [msg];
+        }
+    };
+
+    walk(data);
+    return fieldErrors;
+}
+
+export function getErrorDetails(status, path, data) {
     if (status === 401) {
-        return path.includes('/auth/login/')
-            ? 'We couldn’t sign you in. Check your username and password, then try again.'
-            : 'Sign in to continue, then try again.';
+        return {
+            message: path.includes('/auth/login/')
+                ? 'Incorrect username or password.'
+                : 'Sign in to continue, then try again.',
+            fieldErrors: {},
+        };
     }
 
-    if (HTTP_ERROR_MESSAGES[status]) return HTTP_ERROR_MESSAGES[status];
+    if (HTTP_ERROR_MESSAGES[status]) {
+        return { message: HTTP_ERROR_MESSAGES[status], fieldErrors: {} };
+    }
 
     if (status >= 500) {
-        return 'We couldn’t complete this request. Try again in a moment.';
+        return {
+            message: typeof data?.detail === 'string' && data.detail.trim() && status === 503
+                ? data.detail.trim()
+                : 'We couldn’t complete this request. Try again in a moment.',
+            fieldErrors: {},
+        };
     }
 
     if (status === 400) {
+        const fieldErrors = extractFieldErrors(data);
         if (typeof data?.detail === 'string' && data.detail.trim()) {
-            return VALIDATION_MESSAGES[data.detail.trim()] ?? data.detail;
+            return {
+                message: translateMessage(data.detail),
+                fieldErrors,
+            };
         }
 
-        const validationMessages = collectErrorMessages(data?.detail ?? data);
-        return validationMessages.length
-            ? validationMessages.join(' | ')
-            : 'Check the information you entered and try again.';
+        const nonField = fieldErrors.non_field_errors;
+        if (nonField?.length) {
+            return {
+                message: nonField[0],
+                fieldErrors,
+            };
+        }
+
+        const entries = Object.entries(fieldErrors);
+        if (entries.length === 1) {
+            const [key, msgs] = entries[0];
+            const label = formatFieldName(key);
+            return {
+                message: label ? `${label}: ${msgs[0]}` : msgs[0],
+                fieldErrors,
+            };
+        }
+
+        if (entries.length > 1) {
+            return {
+                message: 'Please fix the highlighted fields below.',
+                fieldErrors,
+            };
+        }
+
+        return {
+            message: 'Check the information you entered and try again.',
+            fieldErrors: {},
+        };
     }
 
     if (typeof data?.detail === 'string' && data.detail.trim()) {
-        return data.detail;
+        return { message: data.detail.trim(), fieldErrors: {} };
     }
 
-    return 'We couldn’t complete this request. Refresh the page and try again.';
+    return {
+        message: 'We couldn’t complete this request. Refresh the page and try again.',
+        fieldErrors: {},
+    };
 }
 
-
 export async function client(path, options = {}) {
-    const { body, headers = {}, ...rest } = options
+    const { body, headers = {}, ...rest } = options;
 
     const config = {
         ...rest,
-        credentials: 'include', 
+        credentials: 'include',
         headers: {
             ...headers,
-        }
+        },
     };
 
     if (body !== undefined && body !== null) {
@@ -115,11 +191,11 @@ export async function client(path, options = {}) {
 
     const contentType = response.headers.get('content-type');
     const isJson = contentType && contentType.includes('application/json');
-    const data = isJson ? await response.json() : null
+    const data = isJson ? await response.json() : null;
 
-    if(!response.ok) {
-        const message = getErrorMessage(response.status, path, data);
-        throw new APIError(message, response.status, data)
+    if (!response.ok) {
+        const { message, fieldErrors } = getErrorDetails(response.status, path, data);
+        throw new APIError(message, response.status, data, fieldErrors);
     }
-    return data
+    return data;
 }

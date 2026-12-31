@@ -1,76 +1,116 @@
-import { useState } from "react"
-import { useNavigate, Link } from "react-router-dom"
+import { useState } from 'react'
+import { useNavigate, Link } from 'react-router-dom'
+import { AlertCircle, Check, Eye, EyeOff } from 'lucide-react'
 import { APIError } from '../api/client'
 import { useAuth } from '../hooks/useAuth'
-import { User, Lock, Mail, KeyRound, AlertCircle, UserPlus } from 'lucide-react'
 import { GuestAuthLayout } from '../components/GuestAuthLayout'
 
+function getPasswordStrength(password) {
+    if (!password) return { score: 0, label: '' }
+    let score = 0
+    if (password.length >= 8) score += 1
+    if (password.length >= 12) score += 1
+    if (/[A-Z]/.test(password) && /[a-z]/.test(password)) score += 1
+    if (/\d/.test(password) || /[^A-Za-z0-9]/.test(password)) score += 1
+    if (score <= 1) return { score: 1, label: 'Weak' }
+    if (score === 2) return { score: 2, label: 'Fair' }
+    if (score === 3) return { score: 3, label: 'Good' }
+    return { score: 4, label: 'Strong' }
+}
+
 export function RegisterPage() {
-    const [ formData, setFormData ] = useState({
+    const [formData, setFormData] = useState({
         username: '',
         email: '',
         password: '',
-        password_confirm: ''
+        password_confirm: '',
     })
-
-    const [ errorMessage, setErrorMessage ] = useState('')
-    const [ isSubmitting, setIsSubmitting ] = useState(false)
+    const [showPassword, setShowPassword] = useState(false)
+    const [showConfirm, setShowConfirm] = useState(false)
+    const [errorMessage, setErrorMessage] = useState('')
+    const [fieldErrors, setFieldErrors] = useState({})
+    const [isSubmitting, setIsSubmitting] = useState(false)
 
     const { register } = useAuth()
     const navigate = useNavigate()
 
+    const strength = getPasswordStrength(formData.password)
+    const confirmMatches =
+        formData.password_confirm.length > 0 &&
+        formData.password === formData.password_confirm
+    const confirmMismatch =
+        formData.password_confirm.length > 0 &&
+        formData.password !== formData.password_confirm
+
     function handleChange(event) {
         const { name, value } = event.target
-        setFormData((current) => ({
-            ...current,
-            [name]: value,
-        }))
+        setFormData((current) => ({ ...current, [name]: value }))
+        setErrorMessage('')
+        setFieldErrors((current) => {
+            if (!current[name]) return current
+            const next = { ...current }
+            delete next[name]
+            return next
+        })
     }
 
     async function handleSubmit(event) {
         event.preventDefault()
         setErrorMessage('')
-        setIsSubmitting(true)
+        setFieldErrors({})
 
+        if (formData.password !== formData.password_confirm) {
+            setFieldErrors({ password_confirm: ['Passwords do not match.'] })
+            return
+        }
+
+        setIsSubmitting(true)
         try {
             await register(formData)
-            navigate('/login', { 
-                replace: true, 
-                state: { successMessage: 'Registration successful! Please log in.' } 
+            navigate('/login', {
+                replace: true,
+                state: { successMessage: 'Account created. Sign in with your new credentials.' },
             })
-        } catch(error) {
-            if (error instanceof APIError ) {
+        } catch (error) {
+            if (error instanceof APIError) {
                 setErrorMessage(error.message)
+                setFieldErrors(error.fieldErrors || {})
             } else {
-                setErrorMessage('We couldn’t complete your request. Check your connection and try again.')
+                setErrorMessage('Could not reach Lock-Ad. Check your connection and try again.')
             }
         } finally {
             setIsSubmitting(false)
         }
     }
 
+    const inputClass = (name, hasRightBtn = false) =>
+        `w-full rounded-md border bg-background py-2.5 pl-3.5 ${
+            hasRightBtn ? 'pr-11' : 'pr-3.5'
+        } text-sm text-foreground placeholder:text-muted-foreground/70 transition focus:bg-card focus:outline-none focus:ring-2 focus:ring-ring/25 disabled:opacity-60 ${
+            fieldErrors[name] ? 'border-destructive' : 'border-input focus:border-primary'
+        }`
+
     return (
         <GuestAuthLayout>
-            <header className="mb-7">
-                <div className="mb-5 inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800">
-                    <span className="h-2 w-2 rounded-full bg-emerald-600" aria-hidden="true" />
-                    New account
-                </div>
-                <div className="mb-4 grid h-11 w-11 place-items-center rounded-xl bg-slate-100 text-primary">
-                    <UserPlus className="h-5 w-5" aria-hidden="true" />
-                </div>
-                <h1 className="m-0 text-2xl font-bold tracking-tight text-foreground sm:text-[1.75rem]">
+            <header className="mb-6">
+                <p className="m-0 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">
+                    New resident
+                </p>
+                <h1
+                    className="mb-0 mt-1.5 text-[1.75rem] font-semibold leading-tight tracking-[-0.02em] text-foreground"
+                    style={{ fontFamily: 'var(--font-display)' }}
+                >
                     Create your account
                 </h1>
-                <p className="mb-0 mt-2 text-sm leading-6 text-muted-foreground">
-                    Save routes and share community safety reports.
+                <p className="mb-0 mt-1.5 text-sm leading-5 text-muted-foreground">
+                    Save frequent routes, keep up to three emergency contacts, and report local hazards.
                 </p>
             </header>
 
-            <form onSubmit={handleSubmit} className="space-y-5">
+            <form onSubmit={handleSubmit} className="space-y-4">
                 {errorMessage && (
                     <div
-                        className="flex items-start gap-2.5 rounded-xl border border-destructive/20 bg-destructive/5 p-3.5 text-destructive motion-safe:animate-in motion-safe:slide-in-from-top-2"
+                        className="lockad-slide-down flex items-start gap-2.5 border border-destructive/30 bg-red-50 px-3.5 py-2.5 text-destructive"
                         role="alert"
                         aria-live="polite"
                     >
@@ -80,100 +120,186 @@ export function RegisterPage() {
                 )}
 
                 <div>
-                    <label htmlFor="username" className="mb-2 block text-sm font-semibold text-slate-700">Username</label>
-                    <div className="relative">
-                        <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
-                        <input
-                            id="username"
-                            name="username"
-                            type="text"
-                            autoComplete="username"
-                            value={formData.username}
-                            onChange={handleChange}
-                            required
-                            disabled={isSubmitting}
-                            className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-3 pl-10 pr-4 text-sm text-foreground placeholder:text-slate-400 transition focus:border-emerald-700 focus:bg-white focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-700/10 disabled:opacity-60"
-                            placeholder="Choose a username"
-                        />
-                    </div>
+                    <label htmlFor="reg-username" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.08em] text-foreground">
+                        Username
+                    </label>
+                    <input
+                        id="reg-username"
+                        name="username"
+                        type="text"
+                        autoComplete="username"
+                        value={formData.username}
+                        onChange={handleChange}
+                        required
+                        disabled={isSubmitting}
+                        aria-invalid={Boolean(fieldErrors.username)}
+                        aria-describedby={fieldErrors.username ? 'reg-username-error' : undefined}
+                        className={inputClass('username')}
+                        placeholder="Choose a username"
+                    />
+                    {fieldErrors.username && (
+                        <p id="reg-username-error" className="mb-0 mt-1 text-xs font-medium text-destructive">
+                            {fieldErrors.username[0]}
+                        </p>
+                    )}
                 </div>
 
                 <div>
-                    <label htmlFor="email" className="mb-2 block text-sm font-semibold text-slate-700">Email</label>
-                    <div className="relative">
-                        <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
-                        <input
-                            id="email"
-                            name="email"
-                            type="email"
-                            autoComplete="email"
-                            value={formData.email}
-                            onChange={handleChange}
-                            required
-                            disabled={isSubmitting}
-                            className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-3 pl-10 pr-4 text-sm text-foreground placeholder:text-slate-400 transition focus:border-emerald-700 focus:bg-white focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-700/10 disabled:opacity-60"
-                            placeholder="name@example.com"
-                        />
-                    </div>
+                    <label htmlFor="reg-email" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.08em] text-foreground">
+                        Email
+                    </label>
+                    <input
+                        id="reg-email"
+                        name="email"
+                        type="email"
+                        autoComplete="email"
+                        value={formData.email}
+                        onChange={handleChange}
+                        required
+                        disabled={isSubmitting}
+                        aria-invalid={Boolean(fieldErrors.email)}
+                        aria-describedby={fieldErrors.email ? 'reg-email-error' : undefined}
+                        className={inputClass('email')}
+                        placeholder="name@example.com"
+                    />
+                    {fieldErrors.email && (
+                        <p id="reg-email-error" className="mb-0 mt-1 text-xs font-medium text-destructive">
+                            {fieldErrors.email[0]}
+                        </p>
+                    )}
                 </div>
 
                 <div>
-                    <label htmlFor="password" className="mb-2 block text-sm font-semibold text-slate-700">Password</label>
+                    <label htmlFor="reg-password" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.08em] text-foreground">
+                        Password
+                    </label>
                     <div className="relative">
-                        <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
                         <input
-                            id="password"
+                            id="reg-password"
                             name="password"
-                            type="password"
+                            type={showPassword ? 'text' : 'password'}
                             autoComplete="new-password"
                             value={formData.password}
                             onChange={handleChange}
                             required
                             disabled={isSubmitting}
-                            className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-3 pl-10 pr-4 text-sm text-foreground placeholder:text-slate-400 transition focus:border-emerald-700 focus:bg-white focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-700/10 disabled:opacity-60"
-                            placeholder="Choose a password"
+                            aria-invalid={Boolean(fieldErrors.password)}
+                            aria-describedby="reg-password-hint"
+                            className={inputClass('password', true)}
+                            placeholder="At least 8 characters"
                         />
+                        <button
+                            type="button"
+                            onClick={() => setShowPassword((visible) => !visible)}
+                            aria-label={showPassword ? 'Hide password' : 'Show password'}
+                            aria-pressed={showPassword}
+                            className="absolute right-2 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                        >
+                            {showPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+                        </button>
                     </div>
+                    {formData.password ? (
+                        <div id="reg-password-hint" className="mt-2 space-y-1">
+                            <div className="flex gap-1" aria-hidden="true">
+                                {[1, 2, 3, 4].map((level) => (
+                                    <span
+                                        key={level}
+                                        className={`h-1 flex-1 rounded-sm transition-colors ${
+                                            strength.score >= level
+                                                ? strength.score <= 1
+                                                    ? 'bg-destructive'
+                                                    : strength.score === 2
+                                                      ? 'bg-accent'
+                                                      : 'bg-emerald-700'
+                                                : 'bg-border'
+                                        }`}
+                                    />
+                                ))}
+                            </div>
+                            <p className="m-0 text-xs text-muted-foreground">
+                                Strength: <strong className="text-foreground">{strength.label}</strong>
+                                {formData.password.length < 8 ? ' — use 8+ characters' : ''}
+                            </p>
+                        </div>
+                    ) : (
+                        <p id="reg-password-hint" className="mb-0 mt-1 text-xs text-muted-foreground">
+                            Use at least 8 characters; avoid common words.
+                        </p>
+                    )}
+                    {fieldErrors.password && (
+                        <p className="mb-0 mt-1 text-xs font-medium text-destructive">
+                            {fieldErrors.password[0]}
+                        </p>
+                    )}
                 </div>
 
                 <div>
-                    <label htmlFor="password_confirm" className="mb-2 block text-sm font-semibold text-slate-700">Confirm password</label>
+                    <label htmlFor="reg-password-confirm" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.08em] text-foreground">
+                        Confirm password
+                    </label>
                     <div className="relative">
-                        <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
                         <input
-                            id="password_confirm"
+                            id="reg-password-confirm"
                             name="password_confirm"
-                            type="password"
+                            type={showConfirm ? 'text' : 'password'}
                             autoComplete="new-password"
                             value={formData.password_confirm}
                             onChange={handleChange}
                             required
                             disabled={isSubmitting}
-                            className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-3 pl-10 pr-4 text-sm text-foreground placeholder:text-slate-400 transition focus:border-emerald-700 focus:bg-white focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-700/10 disabled:opacity-60"
-                            placeholder="Enter your password again"
+                            aria-invalid={Boolean(fieldErrors.password_confirm) || confirmMismatch}
+                            className={inputClass('password_confirm', true)}
+                            placeholder="Re-enter your password"
                         />
+                        <button
+                            type="button"
+                            onClick={() => setShowConfirm((visible) => !visible)}
+                            aria-label={showConfirm ? 'Hide confirmation password' : 'Show confirmation password'}
+                            aria-pressed={showConfirm}
+                            className="absolute right-2 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                        >
+                            {showConfirm ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+                        </button>
                     </div>
+                    {fieldErrors.password_confirm ? (
+                        <p className="mb-0 mt-1 text-xs font-medium text-destructive">
+                            {fieldErrors.password_confirm[0]}
+                        </p>
+                    ) : confirmMatches ? (
+                        <p className="mb-0 mt-1 flex items-center gap-1 text-xs font-medium text-emerald-800">
+                            <Check className="h-3.5 w-3.5" aria-hidden="true" /> Passwords match
+                        </p>
+                    ) : confirmMismatch ? (
+                        <p className="mb-0 mt-1 text-xs font-medium text-destructive">
+                            Passwords do not match yet.
+                        </p>
+                    ) : null}
                 </div>
 
                 <button
                     type="submit"
                     disabled={isSubmitting}
                     aria-busy={isSubmitting}
-                    className="mt-1 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground shadow-sm transition hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 disabled:cursor-wait disabled:opacity-60"
+                    className="mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-[#1f473e] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-wait disabled:opacity-60"
                 >
                     {isSubmitting ? (
                         <>
                             <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/35 border-t-white" aria-hidden="true" />
                             Creating account…
                         </>
-                    ) : 'Create account'}
+                    ) : (
+                        'Create account'
+                    )}
                 </button>
             </form>
 
-            <p className="mb-0 mt-7 text-center text-sm text-muted-foreground">
-                Already have an account?{' '}
-                <Link to="/login" className="rounded-sm font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">
-                    Log in
+            <p className="mb-0 mt-6 border-t border-border pt-4 text-center text-sm text-muted-foreground">
+                Already registered?{' '}
+                <Link
+                    to="/login"
+                    className="font-semibold text-primary underline decoration-primary/40 underline-offset-4 transition hover:decoration-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                    Sign in
                 </Link>
             </p>
         </GuestAuthLayout>

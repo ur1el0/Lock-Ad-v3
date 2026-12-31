@@ -1,27 +1,35 @@
 @import "tailwindcss";
 
 @theme {
-  --color-background: #ffffff;
-  --color-foreground: #020817;
+  /* Cartographic warm paper + deep pine + amber caution palette */
+  --color-background: #f6f4ee;
+  --color-foreground: #18231f;
 
-  --color-card: #ffffff;
-  --color-card-foreground: #020817;
+  --color-card: #fffdf8;
+  --color-card-foreground: #18231f;
 
-  --color-primary: #0f172a;
-  --color-primary-foreground: #f8fafc;
+  --color-primary: #14322b;
+  --color-primary-foreground: #f7f5ef;
 
-  --color-secondary: #f1f5f9;
-  --color-secondary-foreground: #0f172a;
+  --color-secondary: #ebe6da;
+  --color-secondary-foreground: #1d2f29;
 
-  --color-muted: #f8fafc;
-  --color-muted-foreground: #64748b;
+  --color-muted: #efeade;
+  --color-muted-foreground: #4f5e58;
 
-  --color-border: #e2e8f0;
-  --color-input: #e2e8f0;
-  --color-ring: #94a3b8;
+  --color-accent: #b45309;
+  --color-accent-foreground: #fffdf8;
 
-  --color-destructive: #ef4444;
-  --color-destructive-foreground: #f8fafc;
+  --color-border: #d9d3c3;
+  --color-input: #cfc8b6;
+  --color-ring: #1f5447;
+
+  --color-destructive: #b91c1c;
+  --color-destructive-foreground: #fffdf8;
+
+  --font-display: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   --radius-xl: 0.75rem;
   --radius-lg: 0.5rem;
@@ -37,4 +45,106 @@
   body {
     @apply bg-background text-foreground font-sans antialiased;
   }
+}
+
+@keyframes lockad-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes lockad-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes lockad-slide-down {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes lockad-scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes lockad-pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 12px rgba(37, 99, 235, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0);
+  }
+}
+
+.lockad-fade-in {
+  animation: lockad-fade-in 220ms ease-out both;
+}
+
+.lockad-slide-up {
+  animation: lockad-slide-up 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.lockad-slide-down {
+  animation: lockad-slide-down 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.lockad-scale-in {
+  animation: lockad-scale-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.lockad-gps-dot {
+  animation: lockad-pulse-ring 2s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lockad-fade-in,
+  .lockad-slide-up,
+  .lockad-slide-down,
+  .lockad-scale-in,
+  .lockad-gps-dot {
+    animation: none;
+  }
+}
+
+/* Crisp Leaflet divIcon resets */
+.lockad-div-icon {
+  background: transparent;
+  border: none;
+}
+
+.lockad-popup .leaflet-popup-content-wrapper {
+  background: #fffdf8;
+  color: #18231f;
+  border: 1px solid #d9d3c3;
+  border-radius: 10px;
+  box-shadow: 0 10px 24px -12px rgba(20, 50, 43, 0.35);
+}
+
+.lockad-popup .leaflet-popup-tip {
+  background: #fffdf8;
 }

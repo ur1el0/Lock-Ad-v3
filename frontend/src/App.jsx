@@ -8,6 +8,7 @@ import { RoutePlannerPage } from './pages/RoutePlanner' // Make sure this matche
 import { EmergencyContactsPage } from './pages/EmergencyContactsPage'
 import { ModeratorDashboard } from './pages/ModeratorDashboard'
 import { BottomNav } from './components/BottomNav'
+import { LoadingScreen } from './components/GuestAuthLayout'
 import { useAuth } from './hooks/useAuth'
 
 // 1. Create a reusable layout for all authenticated screens
@@ -30,7 +31,7 @@ function RequireStaff({ children }) {
   const { user, isLoading } = useAuth()
 
   if (isLoading) {
-    return <p role="status">Loading account...</p>
+    return <LoadingScreen label="Loading account…" />
   }
 
   if (!user?.is_staff) {
